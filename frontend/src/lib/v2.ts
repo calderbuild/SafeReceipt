@@ -1,5 +1,7 @@
 import { ethers } from 'ethers';
-import { sortObjectKeys, computeIntentHash } from './canonicalize';
+import { hashIntent, hashTrace } from '../../protocol/canonicalize.mjs';
+
+export { hashTrace } from '../../protocol/canonicalize.mjs';
 import { NETWORKS } from './contract';
 import { evaluateTrace } from './tracePolicy';
 import type { OffChainTrace, PolicyVerdict } from './tracePolicy';
@@ -102,13 +104,6 @@ export interface IndependentVerification {
 }
 
 export const shortHash = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
-
-const RUNTIME_FIELDS = ['status', 'linkedTxHash', 'outcomeHash'];
-
-export function hashTrace(trace: Record<string, unknown>): string {
-  const stripped = Object.fromEntries(Object.entries(trace).filter(([k]) => !RUNTIME_FIELDS.includes(k)));
-  return ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(sortObjectKeys(stripped))));
-}
 
 function registries(net: FleetNet) {
   const { network, addresses } = FLEET_NETS[net];
@@ -227,7 +222,7 @@ export interface AgentState {
 /** Every comparison the Verify button makes, given the fetched trace and the agent's current state (null when anonymous). */
 export function checkTrace(receipt: V2Receipt, trace: Record<string, unknown>, agentState: AgentState | null): IndependentVerification {
   const recomputedOutcomeHash = hashTrace(trace);
-  const recomputedIntentHash = computeIntentHash((trace.declaredIntent ?? {}) as object);
+  const recomputedIntentHash = hashIntent((trace.declaredIntent ?? {}) as object);
   const policy = evaluateTrace(trace as OffChainTrace);
   return {
     trace,

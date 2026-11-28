@@ -22,3 +22,7 @@
 ## V2 策略
 
 四个偏离规则、权重、消息和详细发现由 frontend/protocol/policy.mjs 维护，浏览器适配缺省时长与展示字段。SDK 和仓库脚本仍使用原公开入口。历史收据的完整 policy 对象与新结果一致，超时权重从 5 临时改为 6 后有两项测试失败。独立复审核对了 SDK 类型和离线安装产物。
+
+## 证据哈希
+
+浏览器与 SDK 共用 frontend/protocol/canonicalize.mjs。V1 的固定八字段序列仍由 canonicalizeDigest 定义。托管 API 的 JSON 排序保留独立实现与签名兼容性，第三方 Python 验证器也是独立实现。独立复审核对了旧排序、运行字段排除和包内模块路径。99 项相关测试通过，其中包括历史链上哈希与 SDK 发布向量。

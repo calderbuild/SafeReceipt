@@ -1,4 +1,7 @@
 import { ethers } from 'ethers';
+import { sortObjectKeys } from '../../protocol/canonicalize.mjs';
+
+export { sortObjectKeys, hashIntent as computeIntentHash } from '../../protocol/canonicalize.mjs';
 
 /**
  * Canonical Digest Structure
@@ -18,39 +21,6 @@ export interface CanonicalDigest {
   // Runtime fields (not included in hash computation)
   status?: string;           // CREATED, EXECUTED, VERIFIED, MISMATCH
   linkedTxHash?: string;     // Transaction hash linked to this receipt
-}
-
-/**
- * Recursively sort object keys alphabetically
- *
- * @param obj - Object to sort
- * @returns New object with sorted keys
- */
-export function sortObjectKeys<T>(obj: T): T {
-  if (obj === null || obj === undefined) {
-    return obj;
-  }
-
-  // Handle arrays
-  if (Array.isArray(obj)) {
-    return obj.map(item => sortObjectKeys(item)) as T;
-  }
-
-  // Handle non-object primitives
-  if (typeof obj !== 'object') {
-    return obj;
-  }
-
-  // Sort object keys
-  const source = obj as Record<string, unknown>;
-  const sorted: Record<string, unknown> = {};
-  const keys = Object.keys(source).sort();
-
-  for (const key of keys) {
-    sorted[key] = sortObjectKeys(source[key]);
-  }
-
-  return sorted as T;
 }
 
 /**
@@ -87,19 +57,6 @@ export function canonicalizeDigest(digest: CanonicalDigest): string {
 
   // Generate compact JSON (no whitespace)
   return JSON.stringify(canonical);
-}
-
-/**
- * Compute intent hash from normalized intent
- *
- * @param normalizedIntent - Intent object with sorted keys
- * @returns keccak256 hash as hex string (0x...)
- */
-export function computeIntentHash(normalizedIntent: object): string {
-  const sortedIntent = sortObjectKeys(normalizedIntent);
-  const intentJson = JSON.stringify(sortedIntent);
-  const intentBytes = ethers.toUtf8Bytes(intentJson);
-  return ethers.keccak256(intentBytes);
 }
 
 /**

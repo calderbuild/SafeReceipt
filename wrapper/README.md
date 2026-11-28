@@ -8,7 +8,7 @@ verifiable record of what it declared and what it produced."
 
 | File                    | What it is                                                                                                                                                                                                                              |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalize.mjs`      | Deterministic trace hashing. Port of `frontend/src/lib/canonicalize.ts` (sort keys -> compact JSON -> keccak256) so hashes reproduce in the browser's Verify Independently path.                                                        |
+| `canonicalize.mjs`      | Trace and intent hashing shared with the browser. Implementation in `frontend/protocol/canonicalize.mjs`.                                                        |
 | `policy.mjs`            | Wrapper entry for the shared trace scorer. Rules for scope creep, budget overruns, errors and empty traces live in [the protocol module](../frontend/protocol/policy.mjs). |
 | `abi.mjs`               | Minimal ABIs + enums. Addresses come from `deployments.json` (written by `scripts/deploy-v2.ts`); `RPC_URL` overrides the RPC.                                                                                                          |
 | `accountability.mjs`    | `AccountabilityClient`: `beginAction` (commit intent on-chain) / `emit` (append PipelineEvent) / `endAction({ policyResult, publish })` (hash the trace, publish it, and only then link the outcome on-chain).                          |

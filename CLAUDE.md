@@ -220,7 +220,7 @@ PostCSS config is in `frontend/postcss.config.cjs` (CommonJS) using `@tailwindcs
 - **frontend/src/lib/verifyExecution.ts**: pure approve-tx vs intent check + RPC fetch
 - **frontend/src/hooks/useExecutionVerifier.ts**: loads digest + on-chain receipt, runs the check
 - **frontend/src/hooks/useWallet.ts**: MetaMask connection and Monad network switching
-- **frontend/src/lib/v2.ts**: V2.1 registry reads (Monad), `hashTrace` (mirrors `wrapper/canonicalize.mjs`), `verifyIndependently` / pure `checkTrace`
+- **frontend/src/lib/v2.ts**: V2.1 registry reads (Monad), `hashTrace` (shared with the SDK through `frontend/protocol/canonicalize.mjs`), `verifyIndependently` / pure `checkTrace`
 - **packages/client/**: `@safereceipt/client`, the wrapper modules packaged for other agents (`npm pack` copies `wrapper/` into `lib/` plus the root LICENSE; publishable, `publishConfig.access` public)
 - **wrapper/verify.mjs** / **verify-cli.mjs**: `checkReceipt` (pure) and `verifyReceipt`, shipped as `npx --package=@safereceipt/client safereceipt-verify <id> --network monad|bohr`; notes anonymous (agent 0), revoked and transferred agents. `wrapper/test-vectors.json` + `docs/HASHING.md` are the hashing spec; `verify.test.ts` checks wrapper and browser against them
 - **wrapper/hosted.mjs**: `registerAgent` (inline data: URI metadata), `hostedPublisher`, the default evidence base URL; `receiptURL`; `SAFERECEIPT_SITE_URL` points it at a preview or dev server

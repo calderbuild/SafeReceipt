@@ -17,7 +17,7 @@ Both hashes are `keccak256` over the UTF-8 bytes of a canonical JSON string.
 
 **outcomeHash** = keccak256 of the canonical JSON of the whole trace, after removing the top-level keys `status`, `linkedTxHash` and `outcomeHash` if they are present. A nested key with one of those names is kept.
 
-The reference implementation is [`wrapper/canonicalize.mjs`](../wrapper/canonicalize.mjs) (about 40 lines). The browser's copy in `frontend/src/lib/v2.ts` is tested against the same vectors.
+The SDK and browser both use the [reference implementation](../frontend/protocol/canonicalize.mjs). The standalone SDK ships it in `lib/canonicalize.mjs`.
 
 ## Test vectors
 
