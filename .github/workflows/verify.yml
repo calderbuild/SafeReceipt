@@ -37,6 +37,17 @@ jobs:
       - run: npm run lint --prefix frontend
       - run: npm test --prefix frontend -- --run
       - run: npm run build --prefix frontend
+      - name: Load API functions with native Node ESM
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import agent from './frontend/api/agent.ts';
+          import traces from './frontend/api/traces.ts';
+          const availability = await agent.fetch(new Request('http://localhost/api/agent'));
+          assert.equal((await availability.json()).available, false);
+          const missing = await traces.fetch(new Request('http://localhost/api/traces?chain=bot&file=invalid'));
+          assert.equal(missing.status, 404);
+          JS
       - uses: actions/setup-node@v4
         with:
           node-version: 18
@@ -58,3 +69,7 @@ jobs:
           TS
           "$GITHUB_WORKSPACE/frontend/node_modules/.bin/tsc" --strict --noEmit --target es2022 --module nodenext consumer.mts
           node node_modules/@safereceipt/client/examples/minimal-agent.mjs
+          status=0
+          node_modules/.bin/safereceipt-verify 2>usage.txt || status=$?
+          test "$status" -eq 2
+          grep -q '^Usage: safereceipt-verify ' usage.txt
