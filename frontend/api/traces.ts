@@ -19,6 +19,7 @@
  */
 
 import { Contract, FetchRequest, JsonRpcProvider, ZeroHash, keccak256, toUtf8Bytes, verifyMessage } from 'ethers';
+import registry from '../protocol/registry.json' with { type: 'json' };
 import { BlobNotFoundError, get, head, list, put } from '@vercel/blob';
 
 export type HostedChainName = 'monad' | 'bot';
@@ -32,20 +33,20 @@ export interface HostedChain {
   monthlyCap: number;
 }
 
-// actionRegistry mirrors wrapper/deployments.json; tracesServer.test.ts fails if they drift
+// Store quotas belong to the hosted service. Chain data comes from the deployment snapshot.
 export const HOSTED_CHAINS: Record<HostedChainName, HostedChain> = {
   monad: {
     name: 'monad',
-    chainId: 10143,
-    rpcUrl: 'https://testnet-rpc.monad.xyz',
-    actionRegistry: '0x975bD215C549F315A066306B161119cec480c927',
+    chainId: registry.deployments.monad.chainId,
+    rpcUrl: registry.networks.monad.rpc,
+    actionRegistry: registry.deployments.monad.actionRegistry,
     monthlyCap: 900,
   },
   bot: {
     name: 'bot',
-    chainId: 677,
-    rpcUrl: 'https://rpc.botchain.ai',
-    actionRegistry: '0x32A607C5E24182e3E504DECea60a692265E6E319',
+    chainId: registry.deployments.bot.chainId,
+    rpcUrl: registry.networks.bot.rpc,
+    actionRegistry: registry.deployments.bot.actionRegistry,
     monthlyCap: 50,
   },
 };
@@ -138,17 +139,13 @@ export interface TraceDeps {
 
 export class AlreadyStoredError extends Error {}
 
-const RECEIPT_ABI = [
-  'function getReceipt(uint256 receiptId) view returns (tuple(address actor, uint256 agentId, uint8 actionType, uint8 riskScore, uint40 timestamp, bytes32 intentHash, bytes32 proofHash, bytes32 outcomeHash, string evidenceURI, uint8 status))',
-];
-
 export const liveDeps: TraceDeps = {
   async readReceipt(receiptId, chain) {
     const request = new FetchRequest(chain.rpcUrl);
     request.timeout = 25_000;
     request.retryFunc = async (_request, response, attempt) => attempt === 0 && !response.headers['retry-after'];
     const provider = new JsonRpcProvider(request, chain.chainId, { staticNetwork: true });
-    const r = await new Contract(chain.actionRegistry, RECEIPT_ABI, provider).getReceipt(receiptId);
+    const r = await new Contract(chain.actionRegistry, registry.actionRegistryAbi, provider).getReceipt(receiptId);
     return {
       actor: r.actor,
       agentId: Number(r.agentId),

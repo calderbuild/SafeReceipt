@@ -3,7 +3,7 @@ import type { ContractRunner, Provider, Signer } from "ethers";
 import type { PolicyResult } from "./lib/policy.mjs";
 export type { PolicyFinding, PolicyResult } from "./lib/policy.mjs";
 
-export type NetworkName = "monad" | "baseSepolia" | "bohr" | "localhost";
+export type NetworkName = "monad" | "baseSepolia" | "bohr" | "bot" | "localhost";
 
 export interface NetworkDeployment {
   chainId: number;

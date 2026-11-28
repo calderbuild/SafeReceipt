@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import registryConfig from '../../protocol/registry.json';
 import { hashIntent, hashTrace } from '../../protocol/canonicalize.mjs';
 
 export { hashTrace } from '../../protocol/canonicalize.mjs';
@@ -8,10 +9,11 @@ import type { OffChainTrace, PolicyVerdict } from './tracePolicy';
 
 // V2.1 (2026-09-25). The V2.0 registries (0x89FF…e133 / 0x8aee…cFA6) are listed in DEPLOYMENTS.md.
 export const V2_NETWORK = NETWORKS.monad;
-export const V2_ADDRESSES = {
-  agentIdentityRegistry: '0x65F4A584E88b7a9831dbC187E75EF7247c47fe6d',
-  actionRegistry: '0x975bD215C549F315A066306B161119cec480c927',
-} as const;
+function addressesOf(net: FleetNet) {
+  const { agentIdentityRegistry, actionRegistry } = registryConfig.deployments[net];
+  return { agentIdentityRegistry, actionRegistry };
+}
+export const V2_ADDRESSES = addressesOf('monad');
 
 /** The chains the fleet pages can read. `monad` is the default everywhere; `bot` is the BOT Chain mainnet pilot (2026-10-15). */
 export type FleetNet = 'monad' | 'bot';
@@ -22,27 +24,15 @@ export const FLEET_NETS: Record<
 > = {
   monad: { network: V2_NETWORK, addresses: V2_ADDRESSES },
   bot: {
-    network: { chainId: 677, name: 'BOT Chain Mainnet', rpcUrl: 'https://rpc.botchain.ai', blockExplorer: 'https://scan.botchain.ai' },
-    addresses: {
-      agentIdentityRegistry: '0xcAC9644e5772d590f36BB5bF9172451E2Ad96a25',
-      actionRegistry: '0x32A607C5E24182e3E504DECea60a692265E6E319',
+    network: {
+      chainId: registryConfig.networks.bot.chainId,
+      name: registryConfig.networks.bot.name,
+      rpcUrl: registryConfig.networks.bot.rpc,
+      blockExplorer: registryConfig.networks.bot.explorer,
     },
+    addresses: addressesOf('bot'),
   },
 };
-
-const AGENT_IDENTITY_ABI = [
-  'function nextAgentId() view returns (uint256)',
-  'function tokenURI(uint256 agentId) view returns (string)',
-  'function isActive(uint256 agentId) view returns (bool)',
-  'function ownerOf(uint256 agentId) view returns (address)',
-  'function revoked(uint256 agentId) view returns (bool)',
-];
-
-const ACTION_REGISTRY_ABI = [
-  'function nextReceiptId() view returns (uint256)',
-  'function getReceipt(uint256 receiptId) view returns (tuple(address actor, uint256 agentId, uint8 actionType, uint8 riskScore, uint40 timestamp, bytes32 intentHash, bytes32 proofHash, bytes32 outcomeHash, string evidenceURI, uint8 status))',
-  'function getAgentReceipts(uint256 agentId) view returns (uint256[])',
-];
 
 /** The wallet that deployed the registries and runs the fleet's own agents (doc-researcher, code-reviewer, security-scanner). */
 export const DEPLOYER = '0x636011edE26fCe9cb675Ac42543d69f3b9CcA9Dc';
@@ -50,10 +40,13 @@ export const DEPLOYER = '0x636011edE26fCe9cb675Ac42543d69f3b9CcA9Dc';
 /** /fleet reads at most this many of the newest agents and receipts; each one also has its own page. */
 export const FLEET_PAGE_LIMIT = 50;
 
-export const V2_STATUS = ['CREATED', 'EXECUTED', 'VERIFIED', 'MISMATCH'] as const;
+function enumNames<T extends string>(values: Record<T, number>): T[] {
+  return (Object.keys(values) as T[]).sort((a, b) => values[a] - values[b]);
+}
+export const V2_STATUS = enumNames(registryConfig.statuses);
 export type V2Status = (typeof V2_STATUS)[number];
 
-export const V2_ACTION_TYPES = ['ON_CHAIN_APPROVE', 'ON_CHAIN_TRANSFER', 'OFF_CHAIN_ACTION'] as const;
+export const V2_ACTION_TYPES = enumNames(registryConfig.actionTypes);
 
 export interface AgentMetadata {
   name?: string;
@@ -112,7 +105,7 @@ function registry(net: FleetNet, name: 'actionRegistry' | 'agentIdentityRegistry
   const provider = new ethers.JsonRpcProvider(network.rpcUrl, network.chainId, {
     staticNetwork: true, batchMaxCount: identity ? 3 : 1,
   });
-  return new ethers.Contract(addresses[name], identity ? AGENT_IDENTITY_ABI : ACTION_REGISTRY_ABI, provider);
+  return new ethers.Contract(addresses[name], identity ? registryConfig.agentIdentityAbi : registryConfig.actionRegistryAbi, provider);
 }
 
 // The public Monad RPC now and then fails a single eth_call with an empty revert; a short retry clears it.

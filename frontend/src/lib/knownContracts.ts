@@ -7,11 +7,13 @@
  * SafeReceipt's own test token (public mint) used by the agent demo.
  */
 
+import registry from '../../protocol/registry.json';
+
 export const KNOWN_CONTRACTS = [
   { address: '0x000000000022d473030f116ddee9f6b43ac78ba3', name: 'Permit2' },
   { address: '0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541', name: 'Wrapped MON' },
   { address: '0xca11bde05977b3631167028862be2a173976ca11', name: 'Multicall3' },
-  { address: '0x5a3b52260c44cd1ec70c7157131bc15913cd835f', name: 'SafeReceipt DemoUSD' },
+  { address: registry.deployments.monad.demoUSD.toLowerCase(), name: 'SafeReceipt DemoUSD' },
 ] as const;
 
 export const KNOWN_SAFE_CONTRACTS: readonly string[] = KNOWN_CONTRACTS.map((c) => c.address);

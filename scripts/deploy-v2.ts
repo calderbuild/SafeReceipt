@@ -1,19 +1,14 @@
 import { ethers } from "hardhat";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
+import { execFileSync } from "child_process";
+import registry from "../wrapper/registry.json";
 
 async function main() {
   const network = await ethers.provider.getNetwork();
   const chainId = Number(network.chainId);
-  // key is the entry name in wrapper/deployments.json (and wrapper/abi.mjs NETWORKS).
-  const KNOWN: Record<number, { key: string; name: string; explorer: string }> = {
-    10143: { key: "monad", name: "Monad Testnet", explorer: "https://testnet.monadscan.com" },
-    84532: { key: "baseSepolia", name: "Base Sepolia", explorer: "https://sepolia.basescan.org" },
-    968: { key: "bohr", name: "BOT Chain Bohr Testnet", explorer: "https://scan.bohr.life" },
-    677: { key: "bot", name: "BOT Chain Mainnet", explorer: "https://scan.botchain.ai" },
-    31337: { key: "localhost", name: "Hardhat local", explorer: "(local)" },
-  };
-  const known = KNOWN[chainId] ?? { key: `chain${chainId}`, name: `Chain ${chainId}`, explorer: "(unknown)" };
+  const entry = Object.entries(registry.networks).find(([, info]) => info.chainId === chainId);
+  const [key, known] = entry ?? [`chain${chainId}`, { name: `Chain ${chainId}`, explorer: "(unknown)" }];
   const networkName = known.name;
   const explorer = known.explorer;
 
@@ -48,7 +43,6 @@ async function main() {
   }
 
   // One file the wrapper reads, keyed by network name.
-  const key = known.key;
   const file = join(__dirname, "..", "wrapper", "deployments.json");
   const all = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
   all[key] = {
@@ -61,6 +55,7 @@ async function main() {
     deployedAt: new Date().toISOString(),
   };
   writeFileSync(file, JSON.stringify(all, null, 2) + "\n");
+  execFileSync(process.execPath, [join(__dirname, "sync-registry.cjs")]);
   console.log(`Wrote ${key} addresses to wrapper/deployments.json`);
 
   // Verify deployments

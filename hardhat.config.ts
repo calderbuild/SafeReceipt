@@ -7,6 +7,7 @@ import { parse } from "dotenv";
 import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import registry from "./wrapper/registry.json";
 
 // The BOT mainnet deployer key lives in its own file and is read only for the `bot`
 // network, so the Monad key in the root .env can never sign a mainnet transaction.
@@ -46,26 +47,26 @@ const config: HardhatUserConfig = {
   networks: {
     hardhat: {},
     monad: {
-      url: process.env.MONAD_RPC_URL || "https://testnet-rpc.monad.xyz",
-      chainId: 10143,
+      url: process.env.MONAD_RPC_URL || registry.networks.monad.rpc,
+      chainId: registry.networks.monad.chainId,
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
     baseSepolia: {
-      url: process.env.BASE_SEPOLIA_RPC_URL || "https://base-sepolia-rpc.publicnode.com",
-      chainId: 84532,
+      url: process.env.BASE_SEPOLIA_RPC_URL || registry.networks.baseSepolia.rpc,
+      chainId: registry.networks.baseSepolia.chainId,
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
     // BOT Chain's Bohr testnet. Its Blockscout explorer is not on Etherscan V2 or Sourcify;
     // verify with scripts/verify-blockscout.mjs.
     bohr: {
-      url: process.env.BOHR_RPC_URL || "https://rpc.bohr.life",
-      chainId: 968,
+      url: process.env.BOHR_RPC_URL || registry.networks.bohr.rpc,
+      chainId: registry.networks.bohr.chainId,
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
     // BOT Chain mainnet (chain 677). Blockscout explorer: verify with scripts/verify-blockscout.mjs.
     bot: {
-      url: process.env.BOT_RPC_URL || "https://rpc.botchain.ai",
-      chainId: 677,
+      url: process.env.BOT_RPC_URL || registry.networks.bot.rpc,
+      chainId: registry.networks.bot.chainId,
       accounts: botKey ? [botKey] : [],
     },
   },
@@ -83,10 +84,10 @@ const config: HardhatUserConfig = {
     customChains: [
       {
         network: "monad",
-        chainId: 10143,
+        chainId: registry.networks.monad.chainId,
         urls: {
           apiURL: "https://api.etherscan.io/v2/api",
-          browserURL: "https://testnet.monadscan.com",
+          browserURL: registry.networks.monad.explorer,
         },
       },
     ],

@@ -1,0 +1,97 @@
+{
+  "networks": {
+    "monad": {
+      "chainId": 10143,
+      "name": "Monad Testnet",
+      "rpc": "https://testnet-rpc.monad.xyz",
+      "explorer": "https://testnet.monadscan.com"
+    },
+    "baseSepolia": {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "rpc": "https://base-sepolia-rpc.publicnode.com",
+      "explorer": "https://sepolia.basescan.org"
+    },
+    "bohr": {
+      "chainId": 968,
+      "name": "BOT Chain Bohr Testnet",
+      "rpc": "https://rpc.bohr.life",
+      "explorer": "https://scan.bohr.life"
+    },
+    "bot": {
+      "chainId": 677,
+      "name": "BOT Chain Mainnet",
+      "rpc": "https://rpc.botchain.ai",
+      "explorer": "https://scan.botchain.ai"
+    },
+    "localhost": {
+      "chainId": 31337,
+      "name": "Hardhat local",
+      "rpc": "http://127.0.0.1:8545",
+      "explorer": "(local)"
+    }
+  },
+  "agentIdentityAbi": [
+    "function registerAgent(string agentTokenURI) returns (uint256 agentId)",
+    "function nextAgentId() view returns (uint256)",
+    "function tokenURI(uint256 agentId) view returns (string)",
+    "function ownerOf(uint256 agentId) view returns (address)",
+    "function isActive(uint256 agentId) view returns (bool)",
+    "function revoked(uint256 agentId) view returns (bool)",
+    "function revokeAgent(uint256 agentId)",
+    "event AgentRegistered(uint256 indexed agentId, address indexed owner, string tokenURI)"
+  ],
+  "actionRegistryAbi": [
+    "function createReceipt(uint256 agentId, uint8 actionType, bytes32 intentHash, bytes32 proofHash, uint8 riskScore) returns (uint256 receiptId)",
+    "function linkOffChainOutcome(uint256 receiptId, bytes32 outcomeHash, bool verified, string evidenceURI)",
+    "function linkExecution(uint256 receiptId, bytes32 txHash, bool verified, string evidenceURI)",
+    "function getReceipt(uint256 receiptId) view returns (tuple(address actor, uint256 agentId, uint8 actionType, uint8 riskScore, uint40 timestamp, bytes32 intentHash, bytes32 proofHash, bytes32 outcomeHash, string evidenceURI, uint8 status))",
+    "function getAgentReceipts(uint256 agentId) view returns (uint256[])",
+    "function getUserReceipts(address user) view returns (uint256[])",
+    "function nextReceiptId() view returns (uint256)",
+    "event ReceiptCreated(uint256 indexed receiptId, uint256 indexed agentId, uint8 indexed actionType, address actor, bytes32 intentHash, bytes32 proofHash, uint8 riskScore, uint256 timestamp)",
+    "event OutcomeLinked(uint256 indexed receiptId, uint256 indexed agentId, uint8 indexed status, bytes32 outcomeHash, string evidenceURI)"
+  ],
+  "actionTypes": {
+    "ON_CHAIN_APPROVE": 0,
+    "ON_CHAIN_TRANSFER": 1,
+    "OFF_CHAIN_ACTION": 2
+  },
+  "statuses": {
+    "CREATED": 0,
+    "EXECUTED": 1,
+    "VERIFIED": 2,
+    "MISMATCH": 3
+  },
+  "deployments": {
+    "monad": {
+      "chainId": 10143,
+      "agentIdentityRegistry": "0x65F4A584E88b7a9831dbC187E75EF7247c47fe6d",
+      "actionRegistry": "0x975bD215C549F315A066306B161119cec480c927",
+      "version": "2.1",
+      "demoUSD": "0x5a3b52260C44cD1Ec70C7157131bC15913Cd835f",
+      "deployedAt": "2026-09-25T13:39:17.801Z"
+    },
+    "baseSepolia": {
+      "chainId": 84532,
+      "agentIdentityRegistry": "0x9BE98CB90c4E92327c2a7DC68145765A6F5Cb428",
+      "actionRegistry": "0x74656f2F834BaF5A53f1283D74Db395E8EcC3151",
+      "version": "2.0"
+    },
+    "bohr": {
+      "chainId": 968,
+      "agentIdentityRegistry": "0x96D698972c73a0fFe630e67b90e4D1998972f2a0",
+      "actionRegistry": "0x7761871A017c1C703C06B0021bF341d707c6226A",
+      "demoUSD": "0x0351F0Fe812f87e0fd83aBc51B981F9A30b00dAb",
+      "version": "2.1",
+      "deployedAt": "2026-10-09T15:58:05.280Z"
+    },
+    "bot": {
+      "chainId": 677,
+      "agentIdentityRegistry": "0xcAC9644e5772d590f36BB5bF9172451E2Ad96a25",
+      "actionRegistry": "0x32A607C5E24182e3E504DECea60a692265E6E319",
+      "version": "2.1",
+      "deployedAt": "2026-10-15T10:46:36.242Z"
+    }
+  }
+}

@@ -58,3 +58,7 @@ Vite 对两个函数使用同一个请求适配器，函数返回的状态、正
 ## 账本型模型命令
 
 run-llm-review 与 run-llm-research 作为两个命令入口传入各自的文件、提示词和历史文本，由 run-ledger-model-task 管理读文件、模型请求、记录、发布及验算。复审核对原始命令的事件次序、哈希输入与失败退出语义。四个从命令入口运行的本地桩用例同时适用于迁移前后代码；故意改名历史 review 字段，两项测试失败。participant-review 有独立身份登记和发布流程。
+
+## 网络和注册表
+
+wrapper/deployments.json 保持部署地址权威，wrapper/registry.json 管理最小 ABI、网络默认值和枚举。部署脚本写地址后生成前端快照，networkConfig 测试逐字节比较。SDK 直接使用原始两份数据；bot 加入原本缺失的公开 TypeScript 联合类型。独立复审以旧 SDK 的所有导出、地址大小写和运行时 RPC 覆盖行为作对照，Node 18 仓外消费者通过。陈旧快照会使测试失败。

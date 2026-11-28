@@ -12,6 +12,7 @@
  */
 
 import { verifyMessage } from 'ethers';
+import registry from '../protocol/registry.json' with { type: 'json' };
 import riskRules from '../protocol/v1RiskRules.json' with { type: 'json' };
 import { DEFAULT_DEEPSEEK_MODEL, resolveProviders, sendChatRequest } from '../server/modelProviders.mjs';
 import type { ModelProvider } from '../server/modelProviders.mjs';
@@ -20,7 +21,7 @@ export { DEFAULT_GEMINI_MODEL } from '../server/modelProviders.mjs';
 export const MODEL = process.env.DEEPSEEK_MODEL || DEFAULT_DEEPSEEK_MODEL;
 
 // Mirrors src/lib/knownContracts.ts; networkConfig.test.ts fails if they drift
-export const DEMO_USD = '0x5a3b52260c44cd1ec70c7157131bc15913cd835f';
+export const DEMO_USD = registry.deployments.monad.demoUSD.toLowerCase();
 export const PERMIT2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
 export const WMON = '0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541';
 

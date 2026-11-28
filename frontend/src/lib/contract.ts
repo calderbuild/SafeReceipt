@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import registry from '../../protocol/registry.json';
 import { messageOf } from './errors';
 
 // Contract ABI - Generated from ReceiptRegistry.sol
@@ -132,10 +133,10 @@ export const RECEIPT_REGISTRY_ABI = [
 // Network configurations
 export const NETWORKS = {
   monad: {
-    chainId: 10143,
-    name: 'Monad Testnet',
-    rpcUrl: 'https://testnet-rpc.monad.xyz',
-    blockExplorer: 'https://testnet.monadscan.com',
+    chainId: registry.networks.monad.chainId,
+    name: registry.networks.monad.name,
+    rpcUrl: registry.networks.monad.rpc,
+    blockExplorer: registry.networks.monad.explorer,
     contractAddress: '0x7761871A017c1C703C06B0021bF341d707c6226A',
     nativeCurrency: {
       name: 'MON',
@@ -144,10 +145,10 @@ export const NETWORKS = {
     },
   },
   baseSepolia: {
-    chainId: 84532,
-    name: 'Base Sepolia',
-    rpcUrl: 'https://base-sepolia-rpc.publicnode.com',
-    blockExplorer: 'https://sepolia.basescan.org',
+    chainId: registry.networks.baseSepolia.chainId,
+    name: registry.networks.baseSepolia.name,
+    rpcUrl: registry.networks.baseSepolia.rpc,
+    blockExplorer: registry.networks.baseSepolia.explorer,
     contractAddress: '0x96D698972c73a0fFe630e67b90e4D1998972f2a0',
     nativeCurrency: {
       name: 'ETH',
