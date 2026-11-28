@@ -4,6 +4,7 @@
   "description": "Agent Accountability Protocol - On-chain receipts for AI agent transactions",
   "main": "index.js",
   "scripts": {
+    "check:architecture": "node scripts/check-architecture.mjs",
     "compile": "hardhat compile",
     "test": "hardhat test",
     "deploy:monad": "hardhat run scripts/deploy.ts --network monad",

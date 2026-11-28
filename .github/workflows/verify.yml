@@ -1,0 +1,60 @@
+name: Verify
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --network hardhat
+
+  frontend-and-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      # The cross-runtime protocol tests import the wrapper, which resolves ethers at the root.
+      - run: npm ci
+      - run: npm ci --prefix frontend
+      - run: npm run check:architecture
+      - run: npm run lint --prefix frontend
+      - run: npm test --prefix frontend -- --run
+      - run: npm run build --prefix frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Install and use the packed SDK as a separate project
+        env:
+          SAFERECEIPT_SEND: '0'
+        run: |
+          consumer=$(mktemp -d)
+          tarball=$(cd packages/client && npm pack --silent --pack-destination "$consumer")
+          ethers_version=$(node -p "require('./frontend/package-lock.json').packages['node_modules/ethers'].version")
+          cd "$consumer"
+          npm install --prefer-offline --ignore-scripts --no-audit --no-fund "./$tarball" "ethers@$ethers_version"
+          cat > consumer.mts <<'TS'
+          import { evaluatePolicy, hashIntent, type PolicyResult } from '@safereceipt/client';
+          const intent = { goal: 'summarize', declaredScope: ['docs/'] };
+          const hash: string = hashIntent(intent);
+          const verdict: PolicyResult = evaluatePolicy({ declaredIntent: intent });
+          console.log(hash, verdict.score);
+          TS
+          "$GITHUB_WORKSPACE/frontend/node_modules/.bin/tsc" --strict --noEmit --target es2022 --module nodenext consumer.mts
+          node node_modules/@safereceipt/client/examples/minimal-agent.mjs
