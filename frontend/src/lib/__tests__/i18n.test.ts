@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { localeOf, ruleText, translate } from '../i18n';
+import { getLang, localeOf, ruleText, setLang, translate } from '../i18n';
 import { en, zh } from '../messages';
+import RISK_RULES from '../../../protocol/v1RiskRules.json';
 
 describe('i18n', () => {
   it('defaults to English with a Chinese browser and restores a saved choice', async () => {
@@ -34,6 +35,21 @@ describe('i18n', () => {
   it('interpolates variables in both languages', () => {
     expect(translate('en', 'demo.runError.network', { network: 'Monad' })).toContain('Monad');
     expect(translate('zh', 'demo.runError.network', { network: 'Monad' })).toContain('Monad');
+  });
+
+  it('shows the scored description in English and translates every current rule in Chinese', () => {
+    const previous = getLang();
+    try {
+      for (const [name, rule] of Object.entries(RISK_RULES)) {
+        setLang('en');
+        expect(ruleText(name)).toEqual({ description: rule.description, recommendation: rule.recommendation });
+        setLang('zh');
+        expect(ruleText(name).description).toMatch(/\p{Script=Han}/u);
+        expect(ruleText(name).recommendation).toMatch(/\p{Script=Han}/u);
+      }
+    } finally {
+      setLang(previous);
+    }
   });
 
   it('falls back to the rule id when a rule has no copy', () => {

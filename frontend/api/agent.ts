@@ -12,6 +12,7 @@
  */
 
 import { verifyMessage } from 'ethers';
+import riskRules from '../protocol/v1RiskRules.json' with { type: 'json' };
 import { DEFAULT_DEEPSEEK_MODEL, resolveProviders, sendChatRequest } from '../server/modelProviders.mjs';
 import type { ModelProvider } from '../server/modelProviders.mjs';
 
@@ -25,14 +26,7 @@ export const WMON = '0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541';
 
 const MAX_INPUT = 500;
 const SIGN_IN_TTL_MS = 30 * 60 * 1000;
-const RULE_NAMES = new Set([
-  'UNLIMITED_ALLOWANCE',
-  'SPENDER_IS_UNKNOWN_CONTRACT',
-  'REPEAT_APPROVE_PATTERN',
-  'DUPLICATE_RECIPIENTS',
-  'RECIPIENT_IS_CONTRACT',
-  'OUTLIER_AMOUNT',
-]);
+const RULE_NAMES = new Set(Object.keys(riskRules));
 
 // ---------------------------------------------------------------------------
 // Sign-in

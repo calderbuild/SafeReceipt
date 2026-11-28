@@ -7,6 +7,8 @@
  * canonical digest, and model output all stay as they are.
  */
 
+import riskRules from '../../protocol/v1RiskRules.json';
+
 export const en = {
   'meta.title': 'SafeReceipt - receipts for AI agent actions',
   'meta.description':
@@ -214,18 +216,18 @@ export const en = {
   'risk.noRisks': 'No Risks Detected',
   'risk.noRisksBody': 'This transaction appears safe',
 
-  'risk.rule.UNLIMITED_ALLOWANCE.desc': 'Approval amount is unlimited (max uint256)',
-  'risk.rule.UNLIMITED_ALLOWANCE.rec': 'Consider approving only the exact amount needed',
-  'risk.rule.SPENDER_IS_UNKNOWN_CONTRACT.desc': 'Spender contract is not in the known safe contracts list',
-  'risk.rule.SPENDER_IS_UNKNOWN_CONTRACT.rec': 'Verify the contract is legitimate before approving',
-  'risk.rule.REPEAT_APPROVE_PATTERN.desc': 'Multiple approvals to same token+spender within 24 hours',
-  'risk.rule.REPEAT_APPROVE_PATTERN.rec': 'Check if previous approval is still active',
-  'risk.rule.DUPLICATE_RECIPIENTS.desc': 'Batch payment contains duplicate recipient addresses',
-  'risk.rule.DUPLICATE_RECIPIENTS.rec': 'Review recipient list for duplicates',
-  'risk.rule.RECIPIENT_IS_CONTRACT.desc': 'Payment recipient is a contract address',
-  'risk.rule.RECIPIENT_IS_CONTRACT.rec': 'Verify the contract can receive payments',
-  'risk.rule.OUTLIER_AMOUNT.desc': 'Amount is over 10x the median of your recent approvals of this token',
-  'risk.rule.OUTLIER_AMOUNT.rec': 'Double-check the amount is correct',
+  'risk.rule.UNLIMITED_ALLOWANCE.desc': riskRules.UNLIMITED_ALLOWANCE.description,
+  'risk.rule.UNLIMITED_ALLOWANCE.rec': riskRules.UNLIMITED_ALLOWANCE.recommendation,
+  'risk.rule.SPENDER_IS_UNKNOWN_CONTRACT.desc': riskRules.SPENDER_IS_UNKNOWN_CONTRACT.description,
+  'risk.rule.SPENDER_IS_UNKNOWN_CONTRACT.rec': riskRules.SPENDER_IS_UNKNOWN_CONTRACT.recommendation,
+  'risk.rule.REPEAT_APPROVE_PATTERN.desc': riskRules.REPEAT_APPROVE_PATTERN.description,
+  'risk.rule.REPEAT_APPROVE_PATTERN.rec': riskRules.REPEAT_APPROVE_PATTERN.recommendation,
+  'risk.rule.DUPLICATE_RECIPIENTS.desc': riskRules.DUPLICATE_RECIPIENTS.description,
+  'risk.rule.DUPLICATE_RECIPIENTS.rec': riskRules.DUPLICATE_RECIPIENTS.recommendation,
+  'risk.rule.RECIPIENT_IS_CONTRACT.desc': riskRules.RECIPIENT_IS_CONTRACT.description,
+  'risk.rule.RECIPIENT_IS_CONTRACT.rec': riskRules.RECIPIENT_IS_CONTRACT.recommendation,
+  'risk.rule.OUTLIER_AMOUNT.desc': riskRules.OUTLIER_AMOUNT.description,
+  'risk.rule.OUTLIER_AMOUNT.rec': riskRules.OUTLIER_AMOUNT.recommendation,
 
   'liability.title': 'Liability Notice',
   'liability.high': 'High risk transaction - please read carefully',

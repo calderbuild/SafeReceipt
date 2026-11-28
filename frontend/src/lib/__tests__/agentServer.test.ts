@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Wallet } from 'ethers';
 import type { HDNodeWallet } from 'ethers';
 import { signInMessage as clientMessage } from '../agentApi';
-import { RISK_RULES } from '../riskEngine';
+import RISK_RULES from '../../../protocol/v1RiskRules.json';
 import { checkAuth, extractApiError, handle, rateLimit, resetRateLimits, signInMessage, validateApprove, HttpError } from '../../../api/agent';
 
 const DEMO_USD = '0x5a3b52260c44cd1ec70c7157131bc15913cd835f';

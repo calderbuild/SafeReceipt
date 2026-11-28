@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ethers } from 'ethers';
+import RISK_RULES from '../../../protocol/v1RiskRules.json';
 import {
   evaluateApprove,
   evaluateBatchPay,
   calculateScore,
   riskLevel,
-  RISK_RULES,
 } from '../riskEngine';
 import { recordApproval, approvalMedian } from '../approvalHistory';
 import type { ApproveIntent, BatchPayRecipient } from '../intentParser';

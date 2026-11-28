@@ -6,6 +6,7 @@
  */
 
 import type { ethers } from 'ethers';
+import RISK_RULES from '../../protocol/v1RiskRules.json';
 import { approvalMedian, hasRecentApproval } from './approvalHistory';
 import { isUnlimitedAmount, type ApproveIntent, type BatchPayRecipient } from './intentParser';
 import { generateLiabilityNotice } from './liabilityNotice';
@@ -29,43 +30,6 @@ export interface RiskResult {
   recommendations: string[];   // List of recommendations
   liabilityNotice: string;     // Liability statement
 }
-
-// ============================================================================
-// Risk Rule Definitions
-// ============================================================================
-
-export const RISK_RULES = {
-  UNLIMITED_ALLOWANCE: {
-    weight: 40,
-    description: 'Approval amount is unlimited (max uint256)',
-    recommendation: 'Consider approving only the exact amount needed',
-  },
-  SPENDER_IS_UNKNOWN_CONTRACT: {
-    weight: 25,
-    description: 'Spender contract is not in the known safe contracts list',
-    recommendation: 'Verify the contract is legitimate before approving',
-  },
-  REPEAT_APPROVE_PATTERN: {
-    weight: 15,
-    description: 'Multiple approvals to same token+spender within 24 hours',
-    recommendation: 'Check if previous approval is still active',
-  },
-  DUPLICATE_RECIPIENTS: {
-    weight: 10,
-    description: 'Batch payment contains duplicate recipient addresses',
-    recommendation: 'Review recipient list for duplicates',
-  },
-  RECIPIENT_IS_CONTRACT: {
-    weight: 5,
-    description: 'Payment recipient is a contract address',
-    recommendation: 'Verify the contract can receive payments',
-  },
-  OUTLIER_AMOUNT: {
-    weight: 5,
-    description: 'Amount is over 10x the median of your recent approvals of this token',
-    recommendation: 'Double-check the amount is correct',
-  },
-} as const;
 
 // ============================================================================
 // Rule Evaluation Functions
