@@ -9,10 +9,9 @@
  * API keys are read from process.env and never logged.
  */
 
-export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-export const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
+import { DEFAULT_DEEPSEEK_MODEL, resolveProviders, sendChatRequest } from "../frontend/server/modelProviders.mjs";
+
+export { GEMINI_URL, DEEPSEEK_URL, DEFAULT_GEMINI_MODEL, DEFAULT_DEEPSEEK_MODEL, resolveProviders } from "../frontend/server/modelProviders.mjs";
 
 /**
  * Extracts an error summary from either `{ error: ... }` or Gemini's array
@@ -30,36 +29,6 @@ export function extractApiError(payload) {
   return null;
 }
 
-export function resolveProviders(env = process.env) {
-  const providers = [];
-  const geminiKey = (env.GEMINI_API_KEY ?? "").trim();
-  if (geminiKey) {
-    const model = (env.GEMINI_MODEL ?? "").trim() || DEFAULT_GEMINI_MODEL;
-    const isGemini4 = model.startsWith("gemini-4");
-    providers.push({
-      name: "gemini",
-      url: GEMINI_URL,
-      key: geminiKey,
-      model,
-      reasoningEffort: isGemini4 ? "low" : "minimal",
-      minMaxTokens: isGemini4 ? 8192 : 4096,
-    });
-  }
-  const deepseekKey = (env.DEEPSEEK_API_KEY ?? "").trim();
-  if (deepseekKey) {
-    const model = (env.DEEPSEEK_MODEL ?? "").trim() || DEFAULT_DEEPSEEK_MODEL;
-    providers.push({
-      name: "deepseek",
-      url: DEEPSEEK_URL,
-      key: deepseekKey,
-      model,
-      reasoningEffort: "low",
-      minMaxTokens: 0,
-    });
-  }
-  return providers;
-}
-
 export function resolvePrimaryModel(env = process.env) {
   const providers = resolveProviders(env);
   return providers[0]?.model ?? ((env.DEEPSEEK_MODEL ?? "").trim() || DEFAULT_DEEPSEEK_MODEL);
@@ -71,24 +40,9 @@ export function assertLlmConfigured(env = process.env) {
   }
 }
 
-async function callSingleProvider(provider, { system, user, maxTokens, temperature, timeoutMs }, fetchImpl) {
-  const effectiveMaxTokens = Math.max(maxTokens, provider.minMaxTokens);
+async function callSingleProvider(provider, request, fetchImpl) {
   try {
-    const res = await fetchImpl(provider.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.key}` },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        reasoning_effort: provider.reasoningEffort,
-        max_tokens: effectiveMaxTokens,
-        temperature,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await sendChatRequest(provider, request, fetchImpl);
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       return {

@@ -8,16 +8,15 @@
  * general LLM proxy. Every call needs a wallet sign-in signature and is
  * rate-limited per IP and per address.
  *
- * Self-contained on purpose: Vercel runs this file as ESM, and relative
- * imports into src/ would need file extensions the Vite code doesn't use.
+ * Node ESM imports use explicit file extensions for the deployed function.
  */
 
 import { verifyMessage } from 'ethers';
+import { DEFAULT_DEEPSEEK_MODEL, resolveProviders, sendChatRequest } from '../server/modelProviders.mjs';
+import type { ModelProvider } from '../server/modelProviders.mjs';
 
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-export const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
+export { DEFAULT_GEMINI_MODEL } from '../server/modelProviders.mjs';
+export const MODEL = process.env.DEEPSEEK_MODEL || DEFAULT_DEEPSEEK_MODEL;
 
 // Mirrors src/lib/knownContracts.ts; networkConfig.test.ts fails if they drift
 export const DEMO_USD = '0x5a3b52260c44cd1ec70c7157131bc15913cd835f';
@@ -161,15 +160,6 @@ export const TOKEN_METADATA: Record<string, string> = {
 // ---------------------------------------------------------------------------
 // Model call
 
-interface ProviderConfig {
-  name: 'gemini' | 'deepseek';
-  url: string;
-  key: string;
-  model: string;
-  reasoningEffort: 'minimal' | 'low';
-  maxTokens: number;
-}
-
 /**
  * Extracts a brief error detail from either an OpenAI-style object payload
  * (`{ error: { message } }`) or Gemini's array error payload
@@ -190,61 +180,12 @@ export function extractApiError(payload: unknown): string | null {
   return null;
 }
 
-function resolveProviders(): ProviderConfig[] {
-  const providers: ProviderConfig[] = [];
-  const geminiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-  if (geminiKey) {
-    const model = (process.env.GEMINI_MODEL ?? '').trim() || DEFAULT_GEMINI_MODEL;
-    const isGemini4 = model.startsWith('gemini-4');
-    providers.push({
-      name: 'gemini',
-      url: GEMINI_URL,
-      key: geminiKey,
-      model,
-      reasoningEffort: isGemini4 ? 'low' : 'minimal',
-      maxTokens: isGemini4 ? 8192 : 4096,
-    });
-  }
-  const deepseekKey = (process.env.DEEPSEEK_API_KEY ?? '').trim();
-  if (deepseekKey) {
-    const model = (process.env.DEEPSEEK_MODEL ?? '').trim() || MODEL;
-    providers.push({
-      name: 'deepseek',
-      url: DEEPSEEK_URL,
-      key: deepseekKey,
-      model,
-      reasoningEffort: 'low',
-      maxTokens: 2000, // reasoning tokens count against this
-    });
-  }
-  return providers;
-}
-
-function activeModel(): string {
-  const providers = resolveProviders();
-  return providers[0]?.model ?? ((process.env.DEEPSEEK_MODEL ?? '').trim() || MODEL);
-}
-
 async function callProvider(
-  provider: ProviderConfig,
+  provider: ModelProvider,
   system: string,
   user: string,
 ): Promise<{ content: string; model: string }> {
-  const res = await fetch(provider.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.key}` },
-    body: JSON.stringify({
-      model: provider.model,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      reasoning_effort: provider.reasoningEffort,
-      max_tokens: provider.maxTokens,
-      temperature: 0.3,
-    }),
-    signal: AbortSignal.timeout(25_000),
-  });
+  const res = await sendChatRequest(provider, { system, user, maxTokens: 2000, temperature: 0.3, timeoutMs: 25_000 });
   if (!res.ok) {
     // Parse both object and Gemini list error payloads safely without logging raw body
     const errPayload = await res.json().catch(() => null);
@@ -268,7 +209,7 @@ async function callProvider(
 }
 
 async function complete(system: string, user: string): Promise<{ content: string; model: string }> {
-  const providers = resolveProviders();
+  const providers = resolveProviders(process.env, MODEL);
   if (providers.length === 0) throw new HttpError(503, 'The agent model is not configured on this server');
   let lastError: unknown;
   for (let i = 0; i < providers.length; i++) {
@@ -354,7 +295,9 @@ export class HttpError extends Error {
 
 export async function handle(request: Request): Promise<Response> {
   if (request.method === 'GET') {
-    return Response.json({ available: resolveProviders().length > 0, model: activeModel() });
+    const providers = resolveProviders(process.env, MODEL);
+    const model = providers[0]?.model ?? ((process.env.DEEPSEEK_MODEL ?? '').trim() || MODEL);
+    return Response.json({ available: providers.length > 0, model });
   }
   if (request.method !== 'POST') return Response.json({ error: 'Method not allowed' }, { status: 405 });
   try {

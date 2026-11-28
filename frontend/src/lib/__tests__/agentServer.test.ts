@@ -336,6 +336,7 @@ describe('agent api', () => {
   it('falls back to DeepSeek when Gemini returns a list error payload', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
     vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-test-key');
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     const fetchSpy = vi.fn()
       .mockResolvedValueOnce(Response.json([{ error: { code: 400, message: 'User location is not supported', status: 'FAILED_PRECONDITION' } }], { status: 400 }))
       .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Fallback explanation' }, finish_reason: 'stop' }] }));
@@ -344,8 +345,10 @@ describe('agent api', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ explanation: 'Fallback explanation', model: 'deepseek-flash' });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(timeout.mock.calls).toEqual([[25_000], [25_000]]);
     expect(fetchSpy.mock.calls[0][0]).toContain('generativelanguage.googleapis.com');
     expect(fetchSpy.mock.calls[1][0]).toBe('https://api.deepseek.com/chat/completions');
+    expect(JSON.parse(fetchSpy.mock.calls[1][1].body)).toMatchObject({ max_tokens: 2000, temperature: 0.3 });
   });
 
   it('detects truncated empty content (finish_reason=length) and falls back to DeepSeek', async () => {
