@@ -23,9 +23,18 @@ describe('network config has one source of truth', () => {
     expect(DEMO_USD).toBe(lower(deployments.monad.demoUSD));
   });
 
-  it('the server function uses the same token and spender addresses', () => {
-    expect(server.DEMO_USD).toBe(DEMO_USD);
-    expect(server.PERMIT2).toBe(PERMIT2);
-    expect(server.WMON).toBe(KNOWN_CONTRACTS.find((c) => c.name === 'Wrapped MON')?.address);
+  it('keeps the four Monad allowlist entries in order and exposes the same agent addresses', () => {
+    const permit2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
+    const wmon = '0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541';
+    const multicall3 = '0xca11bde05977b3631167028862be2a173976ca11';
+    const demoUSD = lower(deployments.monad.demoUSD);
+    expect(KNOWN_CONTRACTS).toEqual([
+      { address: permit2, name: 'Permit2' },
+      { address: wmon, name: 'Wrapped MON' },
+      { address: multicall3, name: 'Multicall3' },
+      { address: demoUSD, name: 'SafeReceipt DemoUSD' },
+    ]);
+    expect([PERMIT2, DEMO_USD]).toEqual([permit2, demoUSD]);
+    expect([server.PERMIT2, server.WMON, server.DEMO_USD]).toEqual([permit2, wmon, demoUSD]);
   });
 });

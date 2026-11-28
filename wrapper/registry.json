@@ -4,7 +4,12 @@
       "chainId": 10143,
       "name": "Monad Testnet",
       "rpc": "https://testnet-rpc.monad.xyz",
-      "explorer": "https://testnet.monadscan.com"
+      "explorer": "https://testnet.monadscan.com",
+      "knownContracts": {
+        "permit2": "0x000000000022d473030f116ddee9f6b43ac78ba3",
+        "wrappedMon": "0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541",
+        "multicall3": "0xca11bde05977b3631167028862be2a173976ca11"
+      }
     },
     "baseSepolia": {
       "chainId": 84532,

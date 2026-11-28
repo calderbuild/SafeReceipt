@@ -23,10 +23,8 @@ export { signInMessage };
 export { DEFAULT_GEMINI_MODEL } from '../server/modelProviders.mjs';
 export const MODEL = process.env.DEEPSEEK_MODEL || DEFAULT_DEEPSEEK_MODEL;
 
-// Mirrors src/lib/knownContracts.ts; networkConfig.test.ts fails if they drift
 export const DEMO_USD = registry.deployments.monad.demoUSD.toLowerCase();
-export const PERMIT2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
-export const WMON = '0xfb8bf4c1cc7a94c73d209a149ea2abea852bc541';
+export const { permit2: PERMIT2, wrappedMon: WMON } = registry.networks.monad.knownContracts;
 
 const MAX_INPUT = 500;
 const SIGN_IN_TTL_MS = 30 * 60 * 1000;
