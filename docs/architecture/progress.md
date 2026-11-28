@@ -25,7 +25,7 @@
 
 ## 证据哈希
 
-浏览器与 SDK 共用 frontend/protocol/canonicalize.mjs。V1 的固定八字段序列仍由 canonicalizeDigest 定义。托管 API 的 JSON 排序保留独立实现与签名兼容性，第三方 Python 验证器也是独立实现。独立复审核对了旧排序、运行字段排除和包内模块路径。99 项相关测试通过，其中包括历史链上哈希与 SDK 发布向量。
+浏览器与 SDK 共用 frontend/protocol/canonicalize.mjs。V1 的固定八字段序列仍由 canonicalizeDigest 定义。托管 API 的 JSON 排序保留独立实现与签名兼容性。stranger_verify.py 驱动浏览器调用同一个 Fleet 验证入口。独立复审核对了旧排序、运行字段排除和包内模块路径。99 项相关测试通过，其中包括历史链上哈希与 SDK 发布向量。
 
 ## Fleet 读路径
 
@@ -70,3 +70,7 @@ wrapper/deployments.json 保持部署地址权威，wrapper/registry.json 管理
 ## 验证弹窗
 
 证明结果带有所属收据号，由当前弹窗实例持有；并发请求只更新最近一次检查的展示，调用方仍获得自己的完整结果。复审发现本地缺失提示也可能留在下一个号码下，已统一输入与历史按钮的选择路径。旧版会在改号后继续显示 Proof Valid，真实弹窗测试在旧版失败、修复后通过。取消最近请求检查时，乱序响应测试失败。钩子测试覆盖了等待中、查询失败、缺失摘要和大小写相等的哈希。
+
+## SDK 的合约和签名字节
+
+Hardhat 的 RegistryAbi 测试逐项核对 SDK 使用的 8 个身份接口和 9 个动作接口，包括返回 tuple 名称与事件索引。交换同类型的 intentHash、proofHash 时，虽然函数 selector 相同，测试仍定位到 getReceipt 并失败。
