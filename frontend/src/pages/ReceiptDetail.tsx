@@ -109,20 +109,14 @@ export function ReceiptDetail() {
   const { verifyProof, isVerifying, lastResult } = useVerify();
   const { verifyExecution, isVerifying: isVerifyingExecution, lastResult: executionResult } = useExecutionVerifier();
   const [digest, setDigest] = useState<CanonicalDigest | null>(() => (id ? getDigest(id) : null));
-  const [digestId, setDigestId] = useState(id);
-  if (id !== digestId) {
-    setDigestId(id);
-    setDigest(id ? getDigest(id) : null);
-  }
-  const [verified, setVerified] = useState<boolean | null>(null);
+  const verified = lastResult?.isValid ?? null;
   const [txHashInput, setTxHashInput] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
   const [isLinking, setIsLinking] = useState(false);
 
   const handleVerify = async () => {
     if (!id) return;
-    const result = await verifyProof(id);
-    setVerified(result.isValid);
+    await verifyProof(id);
   };
 
   const handleExport = () => {
