@@ -8,23 +8,24 @@ import { DEPLOYMENTS } from "./abi.mjs";
 import { AccountabilityClient } from "./accountability.mjs";
 import { evaluatePolicy } from "./policy.mjs";
 import { LEDGER_RAW_TRACES, ledgerPublisher, verifyAgainstChain } from "./ledger.mjs";
+import { assertLlmConfigured, callLlm, resolvePrimaryModel } from "./llm.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url)); // Node 18 has no import.meta.dirname
 
-const MODEL = "deepseek-flash";
 const FILE = "docs/ACCOUNTABILITY.md";
 const sha256 = (s) => "0x" + createHash("sha256").update(s).digest("hex");
 
 /**
- * A real LLM run: the doc-researcher agent asks DeepSeek to summarize the
+ * A real LLM run: the doc-researcher agent asks the configured model (Paid
+ * Gemini when GEMINI_API_KEY is set, falling back to DeepSeek) to summarize the
  * trust-boundary doc for a new reader. The model's full answer goes into the
- * published trace.
- * DEEPSEEK_API_KEY comes from the environment and is never logged.
+ * published trace. API keys come from the environment and are never logged.
  */
 async function main() {
   const network = process.env.NETWORK || "monad";
   const cfg = DEPLOYMENTS[network];
   if (!process.env.PRIVATE_KEY) throw new Error("PRIVATE_KEY not set in .env");
-  if (!process.env.DEEPSEEK_API_KEY) throw new Error("DEEPSEEK_API_KEY not set");
+  assertLlmConfigured();
+  const declaredModel = resolvePrimaryModel();
 
   const agents = JSON.parse(readFileSync(join(HERE, `agents.${network}.json`), "utf8"));
   const signer = new ethers.Wallet(process.env.PRIVATE_KEY, new ethers.JsonRpcProvider(cfg.rpc));
@@ -35,7 +36,7 @@ async function main() {
     agent: "doc-researcher",
     goal: `Summarize ${FILE} for a new reader with a language model: what it proves and what it does not`,
     declaredScope: [FILE],
-    model: MODEL,
+    model: declaredModel,
     budgetMs: 120000,
   };
   console.log("== COMMIT ==");
@@ -51,32 +52,27 @@ async function main() {
   client.emit("read", `Read ${FILE}`, 10, { touched: [FILE], sha256: sha256(source) });
 
   const system = "You are a technical writer. Summarize the document you are given for a reader who has never heard of the project: in plain language, list what it proves and what it does not prove. Do not add claims the document does not make. Be brief.";
-  const res = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: `File: ${FILE}\n\n${source}` },
-      ],
-      reasoning_effort: "low",
-      max_tokens: 3000,
-      temperature: 0.2,
-    }),
+  const llm = await callLlm({
+    system,
+    user: `File: ${FILE}\n\n${source}`,
+    maxTokens: 3000,
+    temperature: 0.2,
   });
-  const data = await res.json();
-  const review = data.choices?.[0]?.message?.content;
-  if (!res.ok || !review) {
-    client.emit("error", `Model call failed with status ${res.status}`, 60, { error: true, status: res.status });
-  } else {
-    client.emit("model", `${MODEL} returned a summary (${review.length} chars)`, 80, {
-      model: MODEL,
-      promptSha256: sha256(system + source),
-      usage: data.usage ?? null,
-      review,
+  if (!llm.ok || !llm.content) {
+    client.emit("error", `Model call failed with status ${llm.status}`, 60, {
+      error: true,
+      status: llm.status,
+      model: llm.model,
+      finishReason: llm.finishReason,
     });
-    console.log(review.split("\n").slice(0, 6).join("\n"), "\n  ...");
+  } else {
+    client.emit("model", `${llm.model} returned a summary (${llm.content.length} chars)`, 80, {
+      model: llm.model,
+      promptSha256: sha256(system + source),
+      usage: llm.usage,
+      review: llm.content,
+    });
+    console.log(llm.content.split("\n").slice(0, 6).join("\n"), "\n  ...");
   }
 
   const policy = evaluatePolicy(client.buildTrace(null));

@@ -146,10 +146,14 @@ cd frontend && npm install
 Create `frontend/.env` so the agent API works under `npm run dev`:
 
 ```
+GEMINI_API_KEY=your-paid-gemini-api-key
+# Optional override (default: gemini-3.5-flash-lite)
+# GEMINI_MODEL=gemini-3.5-flash-lite
+# Fallback (or sole provider when GEMINI_API_KEY is unset)
 DEEPSEEK_API_KEY=your-api-key
 ```
 
-It has no `VITE_` prefix on purpose: only `frontend/api/agent.ts` reads it, server-side, and it never reaches the browser bundle. In production it is a Vercel environment variable. Without it the AI features are hidden and the demo can't run.
+Neither variable has a `VITE_` prefix on purpose: only `frontend/api/agent.ts` reads them server-side, and they never reach the browser bundle. In production they live in Vercel environment variables. Without either key the AI features are hidden and the demo can't run.
 
 ### Run
 

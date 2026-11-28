@@ -4,7 +4,7 @@ import { Wallet } from 'ethers';
 import type { HDNodeWallet } from 'ethers';
 import { signInMessage as clientMessage } from '../agentApi';
 import { RISK_RULES } from '../riskEngine';
-import { checkAuth, handle, rateLimit, resetRateLimits, signInMessage, validateApprove, HttpError } from '../../../api/agent';
+import { checkAuth, extractApiError, handle, rateLimit, resetRateLimits, signInMessage, validateApprove, HttpError } from '../../../api/agent';
 
 const DEMO_USD = '0x5a3b52260c44cd1ec70c7157131bc15913cd835f';
 const PERMIT2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
@@ -38,6 +38,9 @@ describe('agent api', () => {
     resetRateLimits();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GEMINI_MODEL', '');
+    vi.stubEnv('DEEPSEEK_MODEL', '');
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -292,5 +295,84 @@ describe('agent api', () => {
   it('rejects free-form ops', async () => {
     const res = await handle(post({ op: 'chat', input: 'hi', auth: await signIn(wallet) }));
     expect(res.status).toBe(400);
+  });
+
+  it('uses Paid Gemini OpenAI-compatible endpoint when GEMINI_API_KEY is set', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
+    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-test-key');
+    const getRes = await handle(new Request('https://x/api/agent'));
+    expect(await getRes.json()).toEqual({ available: true, model: 'gemini-3.5-flash-lite' });
+
+    const intent = { actionType: 'APPROVE', token: DEMO_USD, spender: PERMIT2, amount: '100', reasoning: 'Requested approval' };
+    const fetchSpy = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: JSON.stringify(intent) }, finish_reason: 'stop' }] }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await handle(post({ op: 'parse', input: 'Approve 100 DemoUSD', auth: await signIn(wallet) }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ ...intent, model: 'gemini-3.5-flash-lite' });
+    expect(JSON.stringify(body)).not.toContain('gemini-test-key');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+    const sent = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(sent.model).toBe('gemini-3.5-flash-lite');
+    expect(sent.reasoning_effort).toBe('minimal');
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(4096);
+    expect(sent.extra_body).toBeUndefined();
+  });
+
+  it('uses low reasoning_effort and >= 8192 max_tokens for gemini-4 models', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
+    vi.stubEnv('GEMINI_MODEL', 'gemini-4-hydrogen');
+    const fetchSpy = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: 'Check the allowance' }, finish_reason: 'stop' }] }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await handle(post({ op: 'explain', score: 50, context: 'Approve', rules: ['UNLIMITED_ALLOWANCE'], auth: await signIn(wallet) }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ explanation: 'Check the allowance', model: 'gemini-4-hydrogen' });
+    const sent = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(sent.reasoning_effort).toBe('low');
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(8192);
+  });
+
+  it('falls back to DeepSeek when Gemini returns a list error payload', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
+    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-test-key');
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(Response.json([{ error: { code: 400, message: 'User location is not supported', status: 'FAILED_PRECONDITION' } }], { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Fallback explanation' }, finish_reason: 'stop' }] }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await handle(post({ op: 'explain', score: 60, context: 'Approve', rules: ['UNLIMITED_ALLOWANCE'], auth: await signIn(wallet) }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ explanation: 'Fallback explanation', model: 'deepseek-flash' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls[0][0]).toContain('generativelanguage.googleapis.com');
+    expect(fetchSpy.mock.calls[1][0]).toBe('https://api.deepseek.com/chat/completions');
+  });
+
+  it('detects truncated empty content (finish_reason=length) and falls back to DeepSeek', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
+    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-test-key');
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: null }, finish_reason: 'length' }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Recovered explanation' }, finish_reason: 'stop' }] }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await handle(post({ op: 'explain', score: 60, context: 'Approve', rules: ['UNLIMITED_ALLOWANCE'], auth: await signIn(wallet) }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ explanation: 'Recovered explanation', model: 'deepseek-flash' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns 502 on finish_reason=length empty content when no fallback is configured', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-test-key');
+    vi.stubEnv('DEEPSEEK_API_KEY', '');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: '' }, finish_reason: 'length' }] })));
+    const res = await handle(post({ op: 'explain', score: 60, context: 'Approve', rules: ['UNLIMITED_ALLOWANCE'], auth: await signIn(wallet) }));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Model output truncated before producing content' });
+  });
+
+  it('extractApiError parses both array and object error payloads safely', () => {
+    expect(extractApiError([{ error: { code: 400, status: 'FAILED_PRECONDITION', message: 'geo blocked' } }])).toBe('FAILED_PRECONDITION: geo blocked');
+    expect(extractApiError({ error: { message: 'rate limit' } })).toBe('rate limit');
+    expect(extractApiError(null)).toBeNull();
   });
 });

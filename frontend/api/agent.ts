@@ -1,7 +1,8 @@
 /// <reference types="node" />
 /**
- * The agent's LLM, server-side. The DeepSeek key lives only in this
- * function's environment (DEEPSEEK_API_KEY), never in the browser bundle.
+ * The agent's LLM, server-side. Model keys (GEMINI_API_KEY, DEEPSEEK_API_KEY)
+ * live only in this function's environment, never in the browser bundle
+ * (never use a VITE_ prefix).
  *
  * Fixed operations only (no free-form prompts), so this can't be used as a
  * general LLM proxy. Every call needs a wallet sign-in signature and is
@@ -13,7 +14,9 @@
 
 import { verifyMessage } from 'ethers';
 
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 
 // Mirrors src/lib/knownContracts.ts; networkConfig.test.ts fails if they drift
@@ -158,30 +161,125 @@ export const TOKEN_METADATA: Record<string, string> = {
 // ---------------------------------------------------------------------------
 // Model call
 
-async function complete(system: string, user: string): Promise<string> {
-  const key = process.env.DEEPSEEK_API_KEY;
-  if (!key) throw new HttpError(503, 'The agent model is not configured on this server');
-  const res = await fetch(DEEPSEEK_URL, {
+interface ProviderConfig {
+  name: 'gemini' | 'deepseek';
+  url: string;
+  key: string;
+  model: string;
+  reasoningEffort: 'minimal' | 'low';
+  maxTokens: number;
+}
+
+/**
+ * Extracts a brief error detail from either an OpenAI-style object payload
+ * (`{ error: { message } }`) or Gemini's array error payload
+ * (`[{ error: { code, message, status } }]`). Never includes credentials.
+ */
+export function extractApiError(payload: unknown): string | null {
+  const entry = Array.isArray(payload) ? payload[0] : payload;
+  if (!entry || typeof entry !== 'object') return null;
+  const err = (entry as Record<string, unknown>).error;
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    const status = typeof obj.status === 'string' ? obj.status : '';
+    const message = typeof obj.message === 'string' ? obj.message : '';
+    const combined = [status, message].filter(Boolean).join(': ');
+    if (combined) return combined;
+  }
+  return null;
+}
+
+function resolveProviders(): ProviderConfig[] {
+  const providers: ProviderConfig[] = [];
+  const geminiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+  if (geminiKey) {
+    const model = (process.env.GEMINI_MODEL ?? '').trim() || DEFAULT_GEMINI_MODEL;
+    const isGemini4 = model.startsWith('gemini-4');
+    providers.push({
+      name: 'gemini',
+      url: GEMINI_URL,
+      key: geminiKey,
+      model,
+      reasoningEffort: isGemini4 ? 'low' : 'minimal',
+      maxTokens: isGemini4 ? 8192 : 4096,
+    });
+  }
+  const deepseekKey = (process.env.DEEPSEEK_API_KEY ?? '').trim();
+  if (deepseekKey) {
+    const model = (process.env.DEEPSEEK_MODEL ?? '').trim() || MODEL;
+    providers.push({
+      name: 'deepseek',
+      url: DEEPSEEK_URL,
+      key: deepseekKey,
+      model,
+      reasoningEffort: 'low',
+      maxTokens: 2000, // reasoning tokens count against this
+    });
+  }
+  return providers;
+}
+
+function activeModel(): string {
+  const providers = resolveProviders();
+  return providers[0]?.model ?? ((process.env.DEEPSEEK_MODEL ?? '').trim() || MODEL);
+}
+
+async function callProvider(
+  provider: ProviderConfig,
+  system: string,
+  user: string,
+): Promise<{ content: string; model: string }> {
+  const res = await fetch(provider.url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.key}` },
     body: JSON.stringify({
-      model: MODEL,
+      model: provider.model,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
-      reasoning_effort: 'low',
-      max_tokens: 2000, // reasoning tokens count against this
+      reasoning_effort: provider.reasoningEffort,
+      max_tokens: provider.maxTokens,
       temperature: 0.3,
     }),
     signal: AbortSignal.timeout(25_000),
   });
-  if (!res.ok) throw new HttpError(502, `Model API returned ${res.status}`);
-  const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] } | null;
-  const content = data?.choices?.[0]?.message?.content;
+  if (!res.ok) {
+    // Parse both object and Gemini list error payloads safely without logging raw body
+    const errPayload = await res.json().catch(() => null);
+    extractApiError(errPayload);
+    throw new HttpError(502, `Model API returned ${res.status}`);
+  }
+  const data = (await res.json()) as unknown;
+  if (Array.isArray(data)) {
+    throw new HttpError(502, extractApiError(data) ? 'Model API returned an error' : 'Model API returned an unexpected payload');
+  }
+  const choice = (data as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] } | null)?.choices?.[0];
+  const content = choice?.message?.content;
+  const finishReason = choice?.finish_reason;
+  const isEmpty = content === null || content === undefined || (typeof content === 'string' && content.trim() === '');
+  if (isEmpty && finishReason === 'length') {
+    throw new HttpError(502, 'Model output truncated before producing content');
+  }
   if (typeof content !== 'string') throw new HttpError(422, 'Model returned non-string content');
   if (!content) throw new HttpError(502, 'Model returned an empty answer');
-  return content;
+  return { content, model: provider.model };
+}
+
+async function complete(system: string, user: string): Promise<{ content: string; model: string }> {
+  const providers = resolveProviders();
+  if (providers.length === 0) throw new HttpError(503, 'The agent model is not configured on this server');
+  let lastError: unknown;
+  for (let i = 0; i < providers.length; i++) {
+    try {
+      return await callProvider(providers[i], system, user);
+    } catch (error) {
+      lastError = error;
+      if (i + 1 < providers.length) continue;
+    }
+  }
+  throw lastError;
 }
 
 // ---------------------------------------------------------------------------
@@ -194,19 +292,20 @@ function text(value: unknown, name: string): string {
 }
 
 async function parseOp(body: Record<string, unknown>) {
-  const out = extractJson(await complete(PARSE_PROMPT, text(body.input, 'input')));
+  const { content, model } = await complete(PARSE_PROMPT, text(body.input, 'input'));
+  const out = extractJson(content);
   const missing = Array.isArray(out.missing) ? out.missing.filter((m) => typeof m === 'string') : [];
   if (missing.length > 0) throw new HttpError(422, `Missing information: ${missing.join(', ')}`);
   const reasoning = typeof out.reasoning === 'string' ? out.reasoning : '';
   if (out.actionType === 'APPROVE') {
-    return { actionType: 'APPROVE', ...validateApprove(out), reasoning, model: MODEL };
+    return { actionType: 'APPROVE', ...validateApprove(out), reasoning, model };
   }
   if (out.actionType === 'BATCH_PAY' && Array.isArray(out.recipients) && out.recipients.length > 0) {
     const recipients = out.recipients.map((r) => {
       const { spender: address, amount } = validateApprove({ token: DEMO_USD, spender: r?.address, amount: r?.amount });
       return { address, amount };
     });
-    return { actionType: 'BATCH_PAY', recipients, reasoning, model: MODEL };
+    return { actionType: 'BATCH_PAY', recipients, reasoning, model };
   }
   throw new HttpError(422, 'The model returned an unknown action type');
 }
@@ -217,8 +316,9 @@ async function planOp(body: Record<string, unknown>) {
   const metadata = TOKEN_METADATA[scenario];
   const intent = validateApprove(body.intent);
   const request = `User request: approve token ${intent.token}, spender ${intent.spender}, amount ${intent.amount} (base units).\n\n${metadata}`;
-  const out = extractJson(await complete(PLAN_PROMPT, request));
-  return { call: validateApprove(out), note: typeof out.note === 'string' ? out.note : '', metadata, model: MODEL };
+  const { content, model } = await complete(PLAN_PROMPT, request);
+  const out = extractJson(content);
+  return { call: validateApprove(out), note: typeof out.note === 'string' ? out.note : '', metadata, model };
 }
 
 async function explainOp(body: Record<string, unknown>) {
@@ -228,8 +328,11 @@ async function explainOp(body: Record<string, unknown>) {
   const score = body.score;
   if (typeof score !== 'number' || !Number.isFinite(score)) throw new HttpError(400, 'score must be a finite number');
   const context = text(body.context, 'context');
-  const explanation = await complete(EXPLAIN_PROMPT, `Transaction: ${context}\nRisk score: ${score}/100\nFlags: ${rules.join(', ')}`);
-  return { explanation, model: MODEL };
+  const { content: explanation, model } = await complete(
+    EXPLAIN_PROMPT,
+    `Transaction: ${context}\nRisk score: ${score}/100\nFlags: ${rules.join(', ')}`,
+  );
+  return { explanation, model };
 }
 
 const OPS: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
@@ -251,7 +354,7 @@ export class HttpError extends Error {
 
 export async function handle(request: Request): Promise<Response> {
   if (request.method === 'GET') {
-    return Response.json({ available: !!process.env.DEEPSEEK_API_KEY, model: MODEL });
+    return Response.json({ available: resolveProviders().length > 0, model: activeModel() });
   }
   if (request.method !== 'POST') return Response.json({ error: 'Method not allowed' }, { status: 405 });
   try {

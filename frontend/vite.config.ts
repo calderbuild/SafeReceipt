@@ -45,7 +45,10 @@ function agentApiDev(): Plugin {
 export default defineConfig(({ mode }) => {
   // Non-VITE_ vars stay server-side; this only feeds the dev middleware above.
   const env = loadEnv(mode, process.cwd(), '')
+  process.env.GEMINI_API_KEY ??= env.GEMINI_API_KEY
+  process.env.GEMINI_MODEL ??= env.GEMINI_MODEL
   process.env.DEEPSEEK_API_KEY ??= env.DEEPSEEK_API_KEY
+  process.env.DEEPSEEK_MODEL ??= env.DEEPSEEK_MODEL
   process.env.BLOB_READ_WRITE_TOKEN ??= env.BLOB_READ_WRITE_TOKEN
   return {
     plugins: [react(), agentApiDev()],
