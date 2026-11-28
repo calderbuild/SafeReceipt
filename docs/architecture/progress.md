@@ -62,3 +62,7 @@ run-llm-review 与 run-llm-research 作为两个命令入口传入各自的文�
 ## 网络和注册表
 
 wrapper/deployments.json 保持部署地址权威，wrapper/registry.json 管理最小 ABI、网络默认值和枚举。部署脚本写地址后生成前端快照，networkConfig 测试逐字节比较。SDK 直接使用原始两份数据；bot 加入原本缺失的公开 TypeScript 联合类型。独立复审以旧 SDK 的所有导出、地址大小写和运行时 RPC 覆盖行为作对照，Node 18 仓外消费者通过。陈旧快照会使测试失败。
+
+## V1 状态显示
+
+收据列表和详情使用 ReceiptStatusBadge 选择翻译与颜色。列表隐藏 CREATED 和未知历史值，详情保留 CREATED 兜底。原有 JSX 与样式逐项对照后，六种状态和中英文切换测试通过。临时让列表展示初始状态时，三项测试发现了差异。

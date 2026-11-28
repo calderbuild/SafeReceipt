@@ -1,10 +1,11 @@
+import { ReceiptStatusBadge } from '../components/ReceiptStatusBadge';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../hooks/useWallet';
 import { WalletConnect } from '../components/WalletConnect';
 import { getUserReceipts, getDigest } from '../lib/storage';
 import type { CanonicalDigest } from '../lib/canonicalize';
 import { riskLevel } from '../lib/riskEngine';
-import { localeOf, t, useLang, useT } from '../lib/i18n';
+import { localeOf, useLang, useT } from '../lib/i18n';
 
 // Heroicons
 const DocumentCheckIcon = () => (
@@ -35,19 +36,6 @@ function getRiskColor(score: number): string {
   if (level === 'HIGH') return 'text-red-400 bg-red-500/20';
   if (level === 'MEDIUM') return 'text-amber-400 bg-amber-500/20';
   return 'text-emerald-400 bg-emerald-500/20';
-}
-
-function getStatusBadge(status?: string): { color: string; label: string } | null {
-  switch (status) {
-    case 'VERIFIED':
-      return { color: 'bg-emerald-500/20 text-emerald-400', label: t('receipts.status.verified') };
-    case 'MISMATCH':
-      return { color: 'bg-red-500/20 text-red-400', label: t('receipts.status.mismatch') };
-    case 'EXECUTED':
-      return { color: 'bg-blue-500/20 text-blue-400', label: t('receipts.status.executed') };
-    default:
-      return null; // Don't show badge for CREATED status
-  }
 }
 
 function formatDate(timestamp: number, locale: string): string {
@@ -139,11 +127,7 @@ export function MyReceipts() {
                       }`}>
                         {digest.actionType}
                       </span>
-                      {getStatusBadge(digest.status) && (
-                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${getStatusBadge(digest.status)!.color}`}>
-                          {getStatusBadge(digest.status)!.label}
-                        </span>
-                      )}
+                      <ReceiptStatusBadge status={digest.status} view="list" />
                     </div>
                     <p className="text-slate-500 text-sm">{formatDate(digest.createdAt, localeOf(lang))}</p>
                   </div>

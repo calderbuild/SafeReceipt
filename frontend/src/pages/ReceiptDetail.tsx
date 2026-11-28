@@ -1,3 +1,4 @@
+import { ReceiptStatusBadge } from '../components/ReceiptStatusBadge';
 import { useParams, Link } from 'react-router-dom';
 import { useState } from 'react';
 import { useWallet, onActiveNetwork } from '../hooks/useWallet';
@@ -86,19 +87,6 @@ function formatIntent(intent: object, itemsLabel: (count: number) => string): { 
   });
 
   return entries;
-}
-
-function getStatusBadge(status: string) {
-  switch (status) {
-    case 'VERIFIED':
-      return { color: 'bg-emerald-500/20 text-emerald-400', label: t('receipts.status.verified') };
-    case 'MISMATCH':
-      return { color: 'bg-red-500/20 text-red-400', label: t('receipts.status.mismatch') };
-    case 'EXECUTED':
-      return { color: 'bg-blue-500/20 text-blue-400', label: t('receipts.status.executed') };
-    default:
-      return { color: 'bg-slate-500/20 text-slate-400', label: t('receipts.status.created') };
-  }
 }
 
 export function ReceiptDetail() {
@@ -196,7 +184,6 @@ export function ReceiptDetail() {
   }
 
   const intentEntries = formatIntent(digest.normalizedIntent, (count) => hud('detail.items', { count }));
-  const statusBadge = getStatusBadge(digest.status || 'CREATED');
 
   return (
     <main id="main-content" tabIndex={-1} className="site-page">
@@ -221,9 +208,7 @@ export function ReceiptDetail() {
                 }`}>
                   {digest.actionType}
                 </span>
-                <span className={`px-3 py-1 rounded-lg text-sm font-medium ${statusBadge.color}`}>
-                  {statusBadge.label}
-                </span>
+                <ReceiptStatusBadge status={digest.status} view="detail" />
               </h1>
               <p className="text-slate-400 text-sm">{formatDate(digest.createdAt, localeOf(lang))}</p>
             </div>
