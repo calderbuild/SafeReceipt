@@ -1,5 +1,8 @@
 import type { ContractRunner, Provider, Signer } from "ethers";
 
+import type { PolicyResult } from "./lib/policy.mjs";
+export type { PolicyFinding, PolicyResult } from "./lib/policy.mjs";
+
 export type NetworkName = "monad" | "baseSepolia" | "bohr" | "localhost";
 
 export interface NetworkDeployment {
@@ -34,21 +37,6 @@ export interface PipelineEvent {
   /** `touched` (string or string[]) lists resources the step used; `error: true` marks a failure. */
   data: Record<string, unknown> | null;
   timestamp: number;
-}
-
-export interface PolicyFinding {
-  id: string;
-  severity: "critical" | "high" | "medium" | "low";
-  message: string;
-  detail?: Record<string, unknown>;
-}
-
-export interface PolicyResult {
-  score: number;
-  verified: boolean;
-  rulesTriggered: string[];
-  findings: PolicyFinding[];
-  riskLevel: "low" | "medium" | "high";
 }
 
 export interface Trace {

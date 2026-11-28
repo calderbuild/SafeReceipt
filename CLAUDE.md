@@ -225,7 +225,7 @@ PostCSS config is in `frontend/postcss.config.cjs` (CommonJS) using `@tailwindcs
 - **wrapper/verify.mjs** / **verify-cli.mjs**: `checkReceipt` (pure) and `verifyReceipt`, shipped as `npx --package=@safereceipt/client safereceipt-verify <id> --network monad|bohr`; notes anonymous (agent 0), revoked and transferred agents. `wrapper/test-vectors.json` + `docs/HASHING.md` are the hashing spec; `verify.test.ts` checks wrapper and browser against them
 - **wrapper/hosted.mjs**: `registerAgent` (inline data: URI metadata), `hostedPublisher`, the default evidence base URL; `receiptURL`; `SAFERECEIPT_SITE_URL` points it at a preview or dev server
 - **frontend/api/traces.ts**: hosted trace store (see Hosted traces)
-- **frontend/src/lib/tracePolicy.ts**: browser port of `wrapper/policy.mjs`; `v2.test.ts` checks parity, keep them identical
+- **frontend/src/lib/tracePolicy.ts**: adapts the shared `frontend/protocol/policy.mjs` verdict for Fleet. Edit the rules in that protocol module. The SDK packages the same file, and `v2.test.ts` pins published findings and scores
 - **wrapper/**: commit-reveal client; `ledger.mjs` publishes traces to `traces/v2.1/` before linking; addresses from `wrapper/deployments.json`
 - **frontend/src/pages/Fleet.tsx**: agent fleet; slips, agent cards and the Verify trace live in `components/FleetSlips.tsx` (shared with the permalink pages); `lib/v2.ts` `DEPLOYER` marks the agents I run
 - **scripts/stranger-acceptance.mjs**: outside-the-repo run of /start (pack, install, register, receipt, hosted trace, headless Chrome Verify), timed; spends testnet MON, not in CI

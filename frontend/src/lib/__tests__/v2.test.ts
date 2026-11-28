@@ -2,8 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { hashTrace, checkTrace, verifyIndependently, type V2Receipt } from '../v2';
 import { computeIntentHash } from '../canonicalize';
 import { evaluateTrace } from '../tracePolicy';
-// @ts-expect-error plain JS module shared with the wrapper; parity is the point of importing it
-import { evaluatePolicy } from '../../../../wrapper/policy.mjs';
+import { evaluatePolicy } from '../../../protocol/policy.mjs';
 import trace1 from './fixtures/trace-1.json';
 import trace2 from './fixtures/trace-2.json';
 
@@ -98,21 +97,28 @@ describe('checkTrace', () => {
   });
 });
 
-describe('tracePolicy parity with wrapper/policy.mjs', () => {
-  const variants = [
-    trace1,
-    trace2,
-    { ...trace1, events: [] },
-    { ...trace1, durationMs: 10 ** 9 },
-    { ...trace1, events: [{ stage: 'error', data: { error: true } }] },
-    { ...trace2, declaredIntent: { ...trace2.declaredIntent, declaredScope: [] } },
-  ];
-  it('gives the same verdict and rules on every variant', () => {
-    for (const t of variants) {
-      const w = evaluatePolicy(t);
-      const f = evaluateTrace(t);
-      expect([f.verified, f.score, f.rulesTriggered]).toEqual([w.verified, w.score, w.rulesTriggered]);
-    }
+describe('off-chain policy contract', () => {
+  it.each([trace1, trace2])('reproduces every published finding for receipt $receiptId', (trace) => {
+    expect(evaluatePolicy(trace)).toEqual(trace.policy);
+  });
+
+  it.each([
+    { trace: {}, score: 85, verified: false, rulesTriggered: ['EMPTY_TRACE'] },
+    { trace: { events: [{}], declaredIntent: { budgetMs: 4 }, durationMs: 5 }, score: 95, verified: true, rulesTriggered: ['BUDGET_OVERRUN'] },
+    { trace: { events: [{ data: { touched: 'test/a' } }], declaredIntent: { declaredScope: [] } }, score: 100, verified: true, rulesTriggered: [] },
+    {
+      trace: { events: [{ stage: 'error', data: { touched: ['docs/a', 'test/a'] } }], durationMs: 5, declaredIntent: { budgetMs: 4, declaredScope: ['docs/'] } },
+      score: 65, verified: false, rulesTriggered: ['BUDGET_OVERRUN', 'ERROR_STAGE', 'SCOPE_CREEP'],
+    },
+  ])('applies the published scoring contract to $trace', ({ trace, ...expected }) => {
+    expect(evaluateTrace(trace)).toMatchObject(expected);
+    expect(evaluatePolicy(trace)).toMatchObject(expected);
+  });
+
+  it('retains the browser default duration for a trace with an absent duration and a negative budget', () => {
+    const trace = { events: [{}], declaredIntent: { budgetMs: -1 } };
+    expect(evaluateTrace(trace)).toEqual({ score: 95, verified: true, rulesTriggered: ['BUDGET_OVERRUN'], outOfScope: [] });
+    expect(evaluatePolicy(trace)).toEqual({ score: 100, verified: true, rulesTriggered: [], findings: [], riskLevel: 'low' });
   });
 });
 

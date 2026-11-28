@@ -52,7 +52,7 @@ wrote, or decided), the mechanism is commit-reveal:
   requires attested execution -- a TEE enclave, or independent re-execution of
   the agent -- neither of which is built in this version.
 - Anything about the recorded status beyond the policy rules. The Fleet page
-  re-runs the rules (`frontend/src/lib/tracePolicy.ts`) on the published trace
+  re-runs the shared rules (`frontend/protocol/policy.mjs`) on the published trace
   and checks the result agrees with the chain, but the rules only see what the
   trace reports (for example the `touched` paths).
 

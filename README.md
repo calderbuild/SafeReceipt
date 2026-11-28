@@ -211,17 +211,18 @@ SafeReceipt/
 │   └── ActionRegistry.sol         # V2: agent-scoped receipts + commit-reveal
 ├── wrapper/                       # V2: off-chain commit-reveal client
 │   ├── canonicalize.mjs           # Trace hashing (matches frontend scheme)
-│   ├── policy.mjs                 # Scores a trace against declared intent
+│   ├── policy.mjs                 # Wrapper entry for the shared trace policy
 │   ├── accountability.mjs         # beginAction / emit / endAction client
 │   ├── ledger.mjs                 # Publishes traces, then verifies them against the chain
 │   └── register-agents.mjs        # Registers the agent fleet on-chain
 ├── docs/
 │   └── ACCOUNTABILITY.md          # Honest trust-boundary writeup
+├── frontend/protocol/policy.mjs   # Scores off-chain traces in the SDK and browser
 ├── frontend/src/
 │   ├── lib/
 │   │   ├── canonicalize.ts        # Deterministic hashing
 │   │   ├── v2.ts                  # V2 registry reads + in-browser independent verification
-│   │   ├── tracePolicy.ts         # Policy rules re-run in the browser (parity-tested with wrapper)
+│   │   ├── tracePolicy.ts         # Projects shared findings into the browser verdict
 │   │   ├── verifyExecution.ts     # Approve tx vs intent check
 │   │   ├── contract.ts            # ABI + contract interaction
 │   │   ├── riskEngine.ts          # 6 risk assessment rules
