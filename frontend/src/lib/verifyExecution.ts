@@ -8,12 +8,7 @@
  */
 
 import { ethers } from 'ethers';
-
-export interface ApproveIntentFields {
-  token?: string;
-  spender?: string;
-  amount?: string;
-}
+import type { ApproveIntent } from './intentParser';
 
 export interface MinedTx {
   to: string | null;
@@ -44,7 +39,7 @@ const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCa
 
 export function checkApproveExecution(
   tx: MinedTx,
-  intent: ApproveIntentFields,
+  intent: Partial<ApproveIntent>,
   actor: string,
   receiptCreatedAt: number
 ): ExecutionCheck {
@@ -67,7 +62,7 @@ export function checkApproveExecution(
 export async function fetchApproveExecution(
   provider: ethers.Provider,
   txHash: string,
-  intent: ApproveIntentFields,
+  intent: Partial<ApproveIntent>,
   actor: string,
   receiptCreatedAt: number
 ): Promise<ExecutionCheck> {

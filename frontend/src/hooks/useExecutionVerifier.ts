@@ -12,7 +12,7 @@ import { getDigest } from '../lib/storage';
 import { createReceiptRegistryContract, getReadOnlyProvider } from '../lib/contract';
 import { computeIntentHash } from '../lib/canonicalize';
 import { fetchApproveExecution } from '../lib/verifyExecution';
-import type { ApproveIntentFields } from '../lib/verifyExecution';
+import type { ApproveIntent } from '../lib/intentParser';
 import { messageOf } from '../lib/errors';
 
 export interface VerificationResult {
@@ -41,7 +41,7 @@ export function useExecutionVerifier() {
 
       const provider = getReadOnlyProvider();
       const onChain = await createReceiptRegistryContract(provider).getReceipt(receiptId);
-      const intent = digest.normalizedIntent as ApproveIntentFields;
+      const intent = digest.normalizedIntent as Partial<ApproveIntent>;
 
       const check = await fetchApproveExecution(provider, txHash, intent, onChain.actor, onChain.timestamp);
       const reasons = [...check.mismatchReasons];

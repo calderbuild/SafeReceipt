@@ -12,7 +12,8 @@
 import { ethers } from 'ethers';
 import { isCancelled, parseIntent, planApprove } from './agentApi';
 import type { ApprovePlan } from './agentApi';
-import { evaluateApprove, recordApproval, riskLevel } from './riskEngine';
+import { evaluateApprove, riskLevel } from './riskEngine';
+import { recordApproval } from './approvalHistory';
 import { createCanonicalDigest, computeIntentHash, computeProofHash } from './canonicalize';
 import { createReceiptRegistryContract, getReadOnlyProvider, IS_MOCK } from './contract';
 import { fetchApproveExecution } from './verifyExecution';

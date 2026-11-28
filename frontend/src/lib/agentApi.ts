@@ -6,7 +6,7 @@
  */
 
 import type { ethers } from 'ethers';
-import type { ApproveIntent } from './intentParser';
+import type { ApproveIntent, BatchPayIntent } from './intentParser';
 import { t } from './i18n';
 
 export const AGENT_ENDPOINT = '/api/agent';
@@ -112,7 +112,7 @@ export async function agentAvailable(): Promise<boolean> {
 
 export type ParsedIntent =
   | ({ actionType: 'APPROVE'; reasoning: string; model: string } & ApproveIntent)
-  | { actionType: 'BATCH_PAY'; recipients: { address: string; amount: string }[]; reasoning: string; model: string };
+  | ({ actionType: 'BATCH_PAY'; reasoning: string; model: string } & BatchPayIntent);
 
 export function parseIntent(signer: ethers.Signer, input: string, signal?: AbortSignal): Promise<ParsedIntent> {
   return call(signer, { op: 'parse', input }, signal);

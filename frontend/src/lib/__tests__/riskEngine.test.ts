@@ -4,13 +4,11 @@ import {
   evaluateApprove,
   evaluateBatchPay,
   calculateScore,
-  recordApproval,
-  approvalMedian,
   riskLevel,
   RISK_RULES,
-  type ApproveIntent,
-  type BatchPayRecipient,
 } from '../riskEngine';
+import { recordApproval, approvalMedian } from '../approvalHistory';
+import type { ApproveIntent, BatchPayRecipient } from '../intentParser';
 
 describe('riskEngine', () => {
   beforeEach(() => {
@@ -30,7 +28,7 @@ describe('riskEngine', () => {
     });
 
     it('should cap score at 100', () => {
-      const allRules = Object.values(RISK_RULES).map(r => r.name);
+      const allRules = Object.keys(RISK_RULES);
       const score = calculateScore(allRules);
       expect(score).toBeLessThanOrEqual(100);
     });
@@ -416,6 +414,43 @@ describe('riskEngine', () => {
       const normal = evaluateApprove({ token, spender, amount: '1000' }, { knownContracts: [spender], userAddress: user });
       expect(big.rulesTriggered).toContain('OUTLIER_AMOUNT');
       expect(normal.rulesTriggered).not.toContain('OUTLIER_AMOUNT');
+    });
+  });
+
+  describe('receipt-facing rule order and historical data', () => {
+    it('keeps details, recommendations and hashed liability text for a legacy amountless repeat', () => {
+      const intent = { token: 'TOKEN', spender: 'SPENDER', amount: ethers.MaxUint256.toString() };
+      localStorage.setItem('safereceipt:approvals:Wallet', JSON.stringify([
+        { token: 'token', spender: 'spender', timestamp: Date.now() },
+      ]));
+      const result = evaluateApprove(intent, { userAddress: 'Wallet' });
+      expect(result.riskScore).toBe(80);
+      expect(result.rulesTriggered).toEqual(['UNLIMITED_ALLOWANCE', 'SPENDER_IS_UNKNOWN_CONTRACT', 'REPEAT_APPROVE_PATTERN']);
+      expect(result.ruleDetails.map(rule => [rule.ruleName, rule.triggered])).toEqual([
+        ['UNLIMITED_ALLOWANCE', true],
+        ['SPENDER_IS_UNKNOWN_CONTRACT', true],
+        ['REPEAT_APPROVE_PATTERN', true],
+        ['OUTLIER_AMOUNT', false],
+      ]);
+      expect(result.recommendations).toEqual([
+        RISK_RULES.UNLIMITED_ALLOWANCE.recommendation,
+        RISK_RULES.SPENDER_IS_UNKNOWN_CONTRACT.recommendation,
+        RISK_RULES.REPEAT_APPROVE_PATTERN.recommendation,
+      ]);
+      expect(result.liabilityNotice).toBe('Rules triggered: REPEAT_APPROVE_PATTERN, SPENDER_IS_UNKNOWN_CONTRACT, UNLIMITED_ALLOWANCE');
+    });
+
+    it('distinguishes a skipped contract lookup from a failed lookup in batch details', async () => {
+      const recipients = [{ address: '0xab', amount: '11' }];
+      const skipped = await evaluateBatchPay(recipients, { historicalMedian: '1' });
+      const provider = { getCode: vi.fn().mockRejectedValue(new Error('RPC unavailable')) } as unknown as ethers.Provider;
+      const failed = await evaluateBatchPay(recipients, { historicalMedian: '1', provider });
+      expect(skipped.ruleDetails.map(rule => rule.ruleName)).toEqual(['DUPLICATE_RECIPIENTS', 'OUTLIER_AMOUNT']);
+      expect(failed.ruleDetails.map(rule => [rule.ruleName, rule.triggered])).toEqual([
+        ['DUPLICATE_RECIPIENTS', false],
+        ['RECIPIENT_IS_CONTRACT', false],
+        ['OUTLIER_AMOUNT', true],
+      ]);
     });
   });
 
