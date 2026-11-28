@@ -1,6 +1,9 @@
+import { traceUploadMessage } from "./signedMessages.mjs";
 import { ethers } from "ethers";
 import { AGENT_IDENTITY_ABI, DEPLOYMENTS } from "./abi.mjs";
 import { hashTrace } from "./canonicalize.mjs";
+
+export { traceUploadMessage };
 
 // SafeReceipt's site: the hosted trace store (frontend/api/traces.ts, Monad testnet and BOT Chain mainnet) and
 // the receipt pages. SAFERECEIPT_SITE_URL points the client at another deployment (a preview, or `npm run dev`).
@@ -11,11 +14,6 @@ export const HOSTED_TRACES = { monad: `${TRACES_ENDPOINT}/monad`, bot: `${TRACES
 /** The shareable page of a receipt, where anyone can press Verify. BOT Chain receipts live under /fleet/bot. */
 export function receiptURL(receiptId, network = "monad") {
   return network === "bot" ? `${SITE_URL}/fleet/bot/receipt/${receiptId}` : `${SITE_URL}/fleet/receipt/${receiptId}`;
-}
-
-/** The exact text the filer signs. Must match frontend/api/traces.ts traceUploadMessage. */
-export function traceUploadMessage(chainId, receiptId, traceHash) {
-  return `SafeReceipt trace upload\nChain: ${chainId}\nReceipt: ${receiptId}\nTrace hash: ${traceHash.toLowerCase()}`;
 }
 
 /**

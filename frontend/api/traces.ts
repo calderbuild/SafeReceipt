@@ -18,9 +18,12 @@
  * imports into src/ would need file extensions the Vite code doesn't use.
  */
 
+import { traceUploadMessage } from '../protocol/signedMessages.mjs';
 import { Contract, FetchRequest, JsonRpcProvider, ZeroHash, keccak256, toUtf8Bytes, verifyMessage } from 'ethers';
 import registry from '../protocol/registry.json' with { type: 'json' };
 import { BlobNotFoundError, get, head, list, put } from '@vercel/blob';
+
+export { traceUploadMessage };
 
 export type HostedChainName = 'monad' | 'bot';
 
@@ -94,11 +97,6 @@ export function hashTrace(trace: Record<string, unknown>): string {
 
 export function hashIntent(intent: unknown): string {
   return keccak256(toUtf8Bytes(JSON.stringify(sortObjectKeys(intent))));
-}
-
-/** The exact text the filer signs. Must match wrapper/hosted.mjs traceUploadMessage. */
-export function traceUploadMessage(chainId: number, receiptId: number, traceHash: string): string {
-  return `SafeReceipt trace upload\nChain: ${chainId}\nReceipt: ${receiptId}\nTrace hash: ${traceHash.toLowerCase()}`;
 }
 
 // ---------------------------------------------------------------------------

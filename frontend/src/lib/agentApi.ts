@@ -5,9 +5,12 @@
  * gas). It is kept in memory only and reused until it is close to expiring.
  */
 
+import { signInMessage } from '../../protocol/signedMessages.mjs';
 import type { ethers } from 'ethers';
 import type { ApproveIntent, BatchPayIntent } from './intentParser';
 import { t } from './i18n';
+
+export { signInMessage };
 
 export const AGENT_ENDPOINT = '/api/agent';
 const REUSE_MS = 25 * 60 * 1000; // server accepts 30 min
@@ -42,11 +45,6 @@ interface Auth {
 }
 
 let session: Auth | null = null;
-
-// Must match signInMessage in api/agent.ts
-export function signInMessage(address: string, issuedAt: string): string {
-  return `SafeReceipt sign-in\nAddress: ${address.toLowerCase()}\nIssued at: ${issuedAt}\n\nThis lets the SafeReceipt agent use its language model for you. It costs no gas.`;
-}
 
 async function auth(signer: ethers.Signer): Promise<Auth> {
   const address = (await signer.getAddress()).toLowerCase();

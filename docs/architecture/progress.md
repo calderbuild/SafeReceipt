@@ -74,3 +74,5 @@ wrapper/deployments.json 保持部署地址权威，wrapper/registry.json 管理
 ## SDK 的合约和签名字节
 
 Hardhat 的 RegistryAbi 测试逐项核对 SDK 使用的 8 个身份接口和 9 个动作接口，包括返回 tuple 名称与事件索引。交换同类型的 intentHash、proofHash 时，虽然函数 selector 相同，测试仍定位到 getReceipt 并失败。
+
+登录和 trace 上传的签名模板由 frontend/protocol/signedMessages.mjs 维护。独立复审核对了旧字符串的换行、大小写和原导出，历史合成签名通过 HTTP 入口返回 200 和 201。两条模板的字母大小写变异均被测试拦下。认证时限和权限判定仍在原服务端边界，合并前人工复核签名字节兼容性。

@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Wallet } from 'ethers';
+import { verifyMessage, Wallet } from 'ethers';
 import type { HDNodeWallet } from 'ethers';
+import legacy from './fixtures/legacy-signed-messages.json';
 import { signInMessage as clientMessage } from '../agentApi';
 import RISK_RULES from '../../../protocol/v1RiskRules.json';
 import { checkAuth, extractApiError, handle, rateLimit, resetRateLimits, signInMessage, validateApprove, HttpError } from '../../../api/agent';
@@ -60,8 +61,19 @@ describe('agent api', () => {
     expect(status(() => checkAuth(auth))).toBe(401);
   });
 
-  it('client and server sign the same message', () => {
-    expect(clientMessage('0xAbC', '2026-09-26T00:00:00Z')).toBe(signInMessage('0xAbC', '2026-09-26T00:00:00Z'));
+  it('accepts a pre-migration sign-in and reproduces its bytes in the browser', async () => {
+    // Signed offline using the b4ad22f template, with a disposable wallet.
+    const { address, issuedAt, signIn: signature } = legacy;
+    expect(verifyMessage(clientMessage(address, issuedAt), signature)).toBe(address);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(issuedAt));
+    vi.stubEnv('DEEPSEEK_API_KEY', 'test-key');
+    vi.stubGlobal('fetch', async () => Response.json({ choices: [{ message: { content: 'ok' } }] }));
+    const response = await handle(post({
+      op: 'explain', score: 40, rules: ['UNLIMITED_ALLOWANCE'], context: 'Approve',
+      auth: { address, issuedAt, signature },
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ explanation: 'ok', model: 'deepseek-flash' });
   });
 
   it('rejects missing auth', () => {

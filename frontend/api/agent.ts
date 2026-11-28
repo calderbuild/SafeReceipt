@@ -11,11 +11,14 @@
  * Node ESM imports use explicit file extensions for the deployed function.
  */
 
+import { signInMessage } from '../protocol/signedMessages.mjs';
 import { verifyMessage } from 'ethers';
 import registry from '../protocol/registry.json' with { type: 'json' };
 import riskRules from '../protocol/v1RiskRules.json' with { type: 'json' };
 import { DEFAULT_DEEPSEEK_MODEL, resolveProviders, sendChatRequest } from '../server/modelProviders.mjs';
 import type { ModelProvider } from '../server/modelProviders.mjs';
+
+export { signInMessage };
 
 export { DEFAULT_GEMINI_MODEL } from '../server/modelProviders.mjs';
 export const MODEL = process.env.DEEPSEEK_MODEL || DEFAULT_DEEPSEEK_MODEL;
@@ -31,10 +34,6 @@ const RULE_NAMES = new Set(Object.keys(riskRules));
 
 // ---------------------------------------------------------------------------
 // Sign-in
-
-export function signInMessage(address: string, issuedAt: string): string {
-  return `SafeReceipt sign-in\nAddress: ${address.toLowerCase()}\nIssued at: ${issuedAt}\n\nThis lets the SafeReceipt agent use its language model for you. It costs no gas.`;
-}
 
 export interface Auth {
   address: string;

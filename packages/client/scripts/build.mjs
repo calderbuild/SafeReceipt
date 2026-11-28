@@ -8,7 +8,7 @@ const WRAPPER = join(PKG, "..", "..", "wrapper");
 const PROTOCOL = join(PKG, "..", "..", "frontend", "protocol");
 const WRAPPER_FILES = ["accountability.mjs", "abi.mjs", "ledger.mjs", "hosted.mjs", "verify.mjs", "verify-cli.mjs", "deployments.json", "registry.json", "test-vectors.json"];
 
-const PROTOCOL_FILES = ["policy.mjs", "policy.d.mts", "canonicalize.mjs"];
+const PROTOCOL_FILES = ["policy.mjs", "policy.d.mts", "canonicalize.mjs", "signedMessages.mjs", "signedMessages.d.mts"];
 
 const LIB = join(PKG, "lib");
 rmSync(LIB, { recursive: true, force: true });

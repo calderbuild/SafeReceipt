@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { FetchRequest, Wallet, ZeroHash, makeError } from 'ethers';
+import { FetchRequest, Wallet, ZeroHash, makeError, verifyMessage } from 'ethers';
 import type { FetchGetUrlFunc } from 'ethers';
 import {
   ACTION_REGISTRY,
@@ -28,6 +28,7 @@ import { hashTrace as wrapperHashTrace, hashIntent as wrapperHashIntent } from '
 import { HOSTED_TRACES, hostedPublisher, receiptURL, traceUploadMessage as clientMessage } from '../../../../wrapper/hosted.mjs';
 import deployments from '../../../../wrapper/deployments.json';
 import trace1 from './fixtures/trace-1.json';
+import legacy from './fixtures/legacy-signed-messages.json';
 
 const filer = Wallet.createRandom();
 const stranger = Wallet.createRandom();
@@ -96,8 +97,17 @@ describe('traces api: parity with the client package', () => {
     expect(hashIntent(trace1.declaredIntent)).toBe(wrapperHashIntent(trace1.declaredIntent));
   });
 
-  it('signs the same message the client signs', () => {
-    expect(traceUploadMessage(CHAIN_ID, 3, '0xABC')).toBe(clientMessage(CHAIN_ID, 3, '0xABC'));
+  it('accepts a trace signed by the pre-migration SDK and reproduces its bytes for a mixed-case hash', async () => {
+    const { address, traceHash, upload: signature } = legacy;
+    expect(verifyMessage(clientMessage(CHAIN_ID, 7, traceHash.toUpperCase()), signature)).toBe(address);
+    const { deps, blobs } = fakeDeps({ actor: address });
+    const response = await handle(new Request('https://x.test/api/traces', {
+      method: 'POST',
+      body: JSON.stringify({ chainId: CHAIN_ID, receiptId: 7, trace: makeTrace(7), signature }),
+    }), deps);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ receiptId: 7, traceHash, stored: 'new' });
+    expect(blobs.size).toBe(1);
   });
 
   it('points at the deployed monad ActionRegistry', () => {

@@ -109,7 +109,7 @@ export declare const SITE_URL: string;
 export declare const HOSTED_TRACES: { monad: string; bot: string };
 
 /** The text the filer signs to upload a trace: chain id, receipt id and trace hash. */
-export declare function traceUploadMessage(chainId: number, receiptId: number, traceHash: string): string;
+export { traceUploadMessage } from "./lib/signedMessages.mjs";
 
 /** publish() hook that uploads the trace to the hosted store, signed by the wallet that filed the receipt. */
 export declare function hostedPublisher(signer: Signer, options?: { network?: "monad" | "bot" }): PublishHook;
