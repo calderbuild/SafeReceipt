@@ -7,10 +7,9 @@ import { Link } from 'react-router-dom';
 import { useWallet, onActiveNetwork } from '../hooks/useWallet';
 import { parseApproveIntent, parseBatchPayIntent, createUnlimitedAmount } from '../lib/intentParser';
 import { evaluateApprove, evaluateBatchPay } from '../lib/riskEngine';
-import { recordApproval } from '../lib/approvalHistory';
-import { createCanonicalDigest, computeIntentHash, computeProofHash } from '../lib/canonicalize';
-import { saveDigest, addReceiptToUser, getDigest } from '../lib/storage';
-import { createReceiptRegistryContract, getReadOnlyProvider, ActionType, ACTIVE_CHAIN } from '../lib/contract';
+import { fileReceipt } from '../lib/fileReceipt';
+import { getDigest } from '../lib/storage';
+import { createReceiptRegistryContract, getReadOnlyProvider, ACTIVE_CHAIN } from '../lib/contract';
 import { KNOWN_SAFE_CONTRACTS } from '../lib/knownContracts';
 import { agentAvailable, parseIntent, explainRisks, isSignedIn } from '../lib/agentApi';
 import { exportAndDownload } from '../lib/exportEvidence';
@@ -229,80 +228,19 @@ export const CreateReceiptModal: React.FC<CreateReceiptModalProps> = ({
     setSubmitError(null);
 
     try {
-      // Build normalized intent
-      let normalizedIntent: object;
-      if (actionType === 'APPROVE') {
-        const actualAmount = isUnlimited ? createUnlimitedAmount() : amount;
-        normalizedIntent = {
-          token: ethers.getAddress(token),
-          spender: ethers.getAddress(spender),
-          amount: actualAmount,
-        };
-      } else {
-        const parseResult = parseBatchPayIntent(csvText);
-        normalizedIntent = {
-          recipients: parseResult.data!.recipients,
-        };
-      }
-
-      // Create canonical digest
-      const digest = createCanonicalDigest({
-        actionType,
-        normalizedIntent,
-        riskScore: riskResult.riskScore,
-        rulesTriggered: riskResult.rulesTriggered,
-        liabilityNotice: riskResult.liabilityNotice,
-      });
-
-      // Compute hashes
-      const intentHash = computeIntentHash(normalizedIntent);
-      const proofHash = computeProofHash(digest);
-
-      // Create contract instance
-      const contract = createReceiptRegistryContract(
-        provider ?? undefined,
-        signer ?? undefined
-      );
-
-      if (!contract.isDeployed()) {
-        // For demo: simulate success without actual contract call
-        const mockReceiptId = Math.floor(Math.random() * 100000).toString();
-        const mockTxHash = '0x' + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
-
-        // Save digest to localStorage
-        saveDigest(mockReceiptId, digest);
-        addReceiptToUser(address, mockReceiptId);
-
-        // Record approval for repeat pattern detection
-        if (actionType === 'APPROVE') {
-          recordApproval(token, spender, address, (normalizedIntent as { amount: string }).amount);
-        }
-
-        setReceiptId(mockReceiptId);
-        setTxHash(mockTxHash);
-        setStep('success');
-        onSuccess?.(mockReceiptId, mockTxHash);
-        return;
-      }
-
-      // Submit to chain
-      const contractActionType = actionType === 'APPROVE' ? ActionType.APPROVE : ActionType.BATCH_PAY;
-      const result = await contract.createReceipt(
-        contractActionType,
-        intentHash,
-        proofHash,
-        riskResult.riskScore
-      );
-
-      // Save digest to localStorage
-      saveDigest(result.receiptId, digest);
-      addReceiptToUser(address, result.receiptId);
-
-      // Record approval for repeat pattern detection
-      if (actionType === 'APPROVE') {
-        recordApproval(token, spender, address, (normalizedIntent as { amount: string }).amount);
-      }
-
+      const contract = createReceiptRegistryContract(provider, signer);
+      const intent = actionType === 'APPROVE'
+        ? {
+            actionType,
+            normalized: {
+              token: ethers.getAddress(token),
+              spender: ethers.getAddress(spender),
+              amount: isUnlimited ? createUnlimitedAmount() : amount,
+            },
+            enteredAddresses: { token, spender },
+          } as const
+        : { actionType, normalized: parseBatchPayIntent(csvText).data! } as const;
+      const result = await fileReceipt(contract, address, intent, riskResult);
       setReceiptId(result.receiptId);
       setTxHash(result.txHash);
       setStep('success');

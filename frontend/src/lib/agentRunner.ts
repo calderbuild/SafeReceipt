@@ -9,22 +9,20 @@
  * No React dependency. Communicates progress via onStepChange callback.
  */
 
-import { ethers } from 'ethers';
+import type { ethers } from 'ethers';
 import { isCancelled, parseIntent, planApprove } from './agentApi';
 import type { ApprovePlan } from './agentApi';
 import { evaluateApprove, riskLevel } from './riskEngine';
-import { recordApproval } from './approvalHistory';
-import { createCanonicalDigest, computeIntentHash, computeProofHash } from './canonicalize';
+import { fileReceipt } from './fileReceipt';
 import { createReceiptRegistryContract, getReadOnlyProvider, IS_MOCK } from './contract';
 import { fetchApproveExecution } from './verifyExecution';
 import type { ExecutionCheck } from './verifyExecution';
-import { saveDigest, addReceiptToUser, updateDigestStatus } from './storage';
+import { updateDigestStatus } from './storage';
 import { executeApprove } from './executeIntent';
 import { KNOWN_SAFE_CONTRACTS } from './knownContracts';
 import type { DemoScenario } from './demoScenarios';
 import type { ApproveIntent } from './intentParser';
 import type { RiskResult } from './riskEngine';
-import type { CanonicalDigest } from './canonicalize';
 import { messageOf } from './errors';
 import { t } from './i18n';
 
@@ -155,38 +153,13 @@ export async function runAgentDemo(
       token: intent.token.toLowerCase(),
     };
 
-    const digest: CanonicalDigest = createCanonicalDigest({
-      actionType: 'APPROVE',
-      normalizedIntent,
-      riskScore: riskResult.riskScore,
-      rulesTriggered: riskResult.rulesTriggered,
-      liabilityNotice: riskResult.liabilityNotice,
-    });
-
-    const intentHash = computeIntentHash(normalizedIntent);
-    const proofHash = computeProofHash(digest);
-
-    let receiptId: string;
-    let createTxHash: string;
-
     const isMock = IS_MOCK;
-    const provider = signer.provider;
-    const contract = createReceiptRegistryContract(provider, signer);
-
-    if (isMock) {
-      await sleep(1500);
-      receiptId = String(Math.floor(Math.random() * 100000));
-      createTxHash = ethers.hexlify(ethers.randomBytes(32));
-    } else {
-      const result = await contract.createReceipt(1, intentHash, proofHash, riskResult.riskScore);
-      receiptId = result.receiptId;
-      createTxHash = result.txHash;
-    }
-    ensureActive(options.signal);
-
-    saveDigest(receiptId, digest);
-    addReceiptToUser(address, receiptId);
-    recordApproval(intent.token, intent.spender, address, intent.amount);
+    const contract = createReceiptRegistryContract(signer.provider, signer);
+    const { receiptId, txHash: createTxHash } = await fileReceipt(contract, address, {
+      actionType: 'APPROVE',
+      normalized: normalizedIntent,
+      enteredAddresses: intent,
+    }, riskResult, { signal: options.signal, mockDelayMs: 1500 });
 
     steps = updateStep(steps, 'receipt', {
       status: 'done',
