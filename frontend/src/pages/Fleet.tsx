@@ -5,31 +5,12 @@ import { explorer, fleetPath, receiptNo } from '../lib/fleet';
 import { messageOf } from '../lib/errors';
 import { ACCOUNTABILITY_URL, BOT_CHAIN_URL, FEEDBACK_URL, SOURCE_LINKS } from '../lib/links';
 import { useT } from '../lib/i18n';
-import { FLEET_NETS, FLEET_PAGE_LIMIT, listAgents, listReceipts, type AgentProfile, type FleetNet, type V2Receipt } from '../lib/v2';
+import { FLEET_NETS, FLEET_PAGE_LIMIT, readFleet, type FleetNet } from '../lib/v2';
 
 type LoadState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | {
-      kind: 'ready';
-      agents: AgentProfile[];
-      agentTotal: number;
-      receipts: (V2Receipt | { id: number; error: string })[];
-      receiptTotal: number;
-    };
-
-// A public RPC occasionally returns an empty error for a single eth_call; a short retry clears it.
-async function readFleet(net: FleetNet, attempts = 3): Promise<LoadState> {
-  for (let i = 1; ; i++) {
-    try {
-      const [agents, receipts] = await Promise.all([listAgents(net), listReceipts(net)]);
-      return { kind: 'ready', agents: agents.agents, agentTotal: agents.total, receipts: receipts.receipts, receiptTotal: receipts.total };
-    } catch (error) {
-      if (i === attempts) return { kind: 'error', message: messageOf(error) };
-      await new Promise((resolve) => setTimeout(resolve, 600 * i));
-    }
-  }
-}
+  | ({ kind: 'ready' } & Awaited<ReturnType<typeof readFleet>>);
 
 export function Fleet({ net = 'monad' }: { net?: FleetNet }) {
   const { network, addresses } = FLEET_NETS[net];
@@ -39,9 +20,10 @@ export function Fleet({ net = 'monad' }: { net?: FleetNet }) {
 
   useEffect(() => {
     let cancelled = false;
-    readFleet(net).then((next) => {
-      if (!cancelled) setState(next);
-    });
+    readFleet(net).then(
+      page => { if (!cancelled) setState({ kind: 'ready', ...page }); },
+      error => { if (!cancelled) setState({ kind: 'error', message: messageOf(error) }); },
+    );
     return () => {
       cancelled = true;
     };

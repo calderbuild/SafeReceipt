@@ -105,30 +105,33 @@ export interface IndependentVerification {
 
 export const shortHash = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
 
-function registries(net: FleetNet) {
+function registry(net: FleetNet, name: 'actionRegistry' | 'agentIdentityRegistry') {
   const { network, addresses } = FLEET_NETS[net];
-  const provider = new ethers.JsonRpcProvider(network.rpcUrl, network.chainId, { staticNetwork: true });
-  return {
-    identity: new ethers.Contract(addresses.agentIdentityRegistry, AGENT_IDENTITY_ABI, provider),
-    actions: new ethers.Contract(addresses.actionRegistry, ACTION_REGISTRY_ABI, provider),
-  };
+  const identity = name === 'agentIdentityRegistry';
+  // A page shares its transport. Keep batches within the previous per-record RPC limits.
+  const provider = new ethers.JsonRpcProvider(network.rpcUrl, network.chainId, {
+    staticNetwork: true, batchMaxCount: identity ? 3 : 1,
+  });
+  return new ethers.Contract(addresses[name], identity ? AGENT_IDENTITY_ABI : ACTION_REGISTRY_ABI, provider);
 }
 
 // The public Monad RPC now and then fails a single eth_call with an empty revert; a short retry clears it.
-async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, delayMs = 400): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await fn();
     } catch (error) {
-      if (i === attempts) throw error;
-      await new Promise((r) => setTimeout(r, 400 * i));
+      if (i === 3) throw error;
+      await new Promise((r) => setTimeout(r, delayMs * i));
     }
   }
 }
 
-const range = (n: bigint) => Array.from({ length: Number(n) - 1 }, (_, i) => i + 1);
-/** Ids 1..next-1, newest first, capped at FLEET_PAGE_LIMIT. */
-const newest = (next: bigint) => range(next).reverse().slice(0, FLEET_PAGE_LIMIT);
+/** Allocate only the IDs actually shown on this page. */
+function newest(next: bigint): number[] {
+  const total = Number(next - 1n);
+  return Array.from({ length: Math.min(total, FLEET_PAGE_LIMIT) }, (_, i) => total - i);
+}
 
 async function fetchMetadata(uri: string): Promise<AgentMetadata | null> {
   try {
@@ -140,7 +143,10 @@ async function fetchMetadata(uri: string): Promise<AgentMetadata | null> {
 }
 
 export async function readAgent(id: number, net: FleetNet = 'monad'): Promise<AgentProfile> {
-  const { identity } = registries(net);
+  return readProfile(registry(net, 'agentIdentityRegistry'), id);
+}
+
+async function readProfile(identity: ethers.Contract, id: number): Promise<AgentProfile> {
   const [tokenURI, active, owner] = await Promise.all([
     withRetry(() => identity.tokenURI(id) as Promise<string>),
     withRetry(() => identity.isActive(id) as Promise<boolean>),
@@ -151,13 +157,17 @@ export async function readAgent(id: number, net: FleetNet = 'monad'): Promise<Ag
 
 /** Newest first, at most FLEET_PAGE_LIMIT. */
 export async function listAgents(net: FleetNet = 'monad'): Promise<{ agents: AgentProfile[]; total: number }> {
-  const { identity } = registries(net);
+  const identity = registry(net, 'agentIdentityRegistry');
   const next = await identity.nextAgentId();
-  return { agents: await Promise.all(newest(next).map((id) => readAgent(id, net))), total: Number(next) - 1 };
+  return { agents: await Promise.all(newest(next).map((id) => readProfile(identity, id))), total: Number(next) - 1 };
 }
 
 export async function readReceipt(id: number, net: FleetNet = 'monad'): Promise<V2Receipt> {
-  const r = await withRetry(() => registries(net).actions.getReceipt(id));
+  return readReceiptFrom(registry(net, 'actionRegistry'), id, net);
+}
+
+async function readReceiptFrom(actions: ethers.Contract, id: number, net: FleetNet): Promise<V2Receipt> {
+  const r = await withRetry(() => actions.getReceipt(id));
   if (/^0x0{40}$/i.test(r.actor)) throw new Error(`Receipt #${id} does not exist on ${FLEET_NETS[net].network.name}`);
   return {
     id,
@@ -177,8 +187,8 @@ export async function readReceipt(id: number, net: FleetNet = 'monad'): Promise<
 type ReceiptOrError = V2Receipt | { id: number; error: string };
 
 /** A receipt whose read fails comes back as `{ id, error }` instead of failing the page. */
-async function readMany(ids: number[], net: FleetNet): Promise<ReceiptOrError[]> {
-  const settled = await Promise.allSettled(ids.map((id) => readReceipt(id, net)));
+async function readMany(actions: ethers.Contract, ids: number[], net: FleetNet): Promise<ReceiptOrError[]> {
+  const settled = await Promise.allSettled(ids.map((id) => readReceiptFrom(actions, id, net)));
   return settled.map((s, i) =>
     s.status === 'fulfilled' ? s.value : { id: ids[i], error: s.reason instanceof Error ? s.reason.message : String(s.reason) }
   );
@@ -186,14 +196,25 @@ async function readMany(ids: number[], net: FleetNet): Promise<ReceiptOrError[]>
 
 /** Newest first, at most FLEET_PAGE_LIMIT. */
 export async function listReceipts(net: FleetNet = 'monad'): Promise<{ receipts: ReceiptOrError[]; total: number }> {
-  const next = await registries(net).actions.nextReceiptId();
-  return { receipts: await readMany(newest(next), net), total: Number(next) - 1 };
+  const actions = registry(net, 'actionRegistry');
+  const next = await actions.nextReceiptId();
+  return { receipts: await readMany(actions, newest(next), net), total: Number(next) - 1 };
 }
 
 /** One agent's receipts, newest first, at most FLEET_PAGE_LIMIT. */
 export async function listAgentReceipts(agentId: number, net: FleetNet = 'monad'): Promise<{ receipts: ReceiptOrError[]; total: number }> {
-  const ids = ((await withRetry(() => registries(net).actions.getAgentReceipts(agentId))) as bigint[]).map(Number);
-  return { receipts: await readMany(ids.reverse().slice(0, FLEET_PAGE_LIMIT), net), total: ids.length };
+  const actions = registry(net, 'actionRegistry');
+  const ids: bigint[] = await withRetry(() => actions.getAgentReceipts(agentId));
+  const page = ids.slice(-FLEET_PAGE_LIMIT).reverse().map(Number);
+  return { receipts: await readMany(actions, page, net), total: ids.length };
+}
+
+/** A failed list read retries the page. Individual receipt errors remain in their rows. */
+export function readFleet(net: FleetNet) {
+  return withRetry(async () => {
+    const [agents, receipts] = await Promise.all([listAgents(net), listReceipts(net)]);
+    return { agents: agents.agents, agentTotal: agents.total, receipts: receipts.receipts, receiptTotal: receipts.total };
+  }, 600);
 }
 
 export async function verifyIndependently(receipt: V2Receipt, net: FleetNet = 'monad'): Promise<IndependentVerification> {
@@ -206,7 +227,7 @@ export async function verifyIndependently(receipt: V2Receipt, net: FleetNet = 'm
 /** null for agent id 0, which has no identity token to read. */
 async function readAgentState(agentId: number, net: FleetNet): Promise<AgentState | null> {
   if (agentId === 0) return null;
-  const { identity } = registries(net);
+  const identity = registry(net, 'agentIdentityRegistry');
   const [owner, revoked] = await Promise.all([
     withRetry(() => identity.ownerOf(agentId) as Promise<string>),
     withRetry(() => identity.revoked(agentId) as Promise<boolean>),
