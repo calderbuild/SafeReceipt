@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+The [architecture map](docs/architecture/map.md) lists module ownership, runtime boundaries, and the commands for inspecting the dependency graph.
+
 ## Project Overview
 
 SafeReceipt is an Agent Accountability Protocol that creates verifiable on-chain receipts for AI agent transactions. Core value: "When AI fails, receipts prove who's responsible."
@@ -15,7 +17,7 @@ SafeReceipt is an Agent Accountability Protocol that creates verifiable on-chain
 - **Frontend**: Vite 7 + React 19 + TypeScript 5.9 (strict) + Tailwind CSS v4
 - **Chain Interaction**: ethers.js v6
 - **Wallet**: MetaMask
-- **AI**: DeepSeek `deepseek-flash` (V4.1 Flash), called only from the Vercel function `frontend/api/agent.ts`
+- **AI**: Gemini first when configured, with DeepSeek fallback. The Vercel agent and Node CLI use `frontend/server/modelProviders.mjs` for request configuration.
 - **Testing**: vitest + happy-dom + @testing-library/react
 - **Linting**: ESLint 9 (flat config format in `frontend/eslint.config.js`)
 
@@ -60,7 +62,7 @@ ETHERSCAN_API_KEY=your_key                      # optional, for MonadScan source
 DEEPSEEK_API_KEY=your-api-key
 ```
 
-No `VITE_` prefix: a `VITE_*` value is inlined into the public bundle. In production `DEEPSEEK_API_KEY` is a Vercel env var. Without it `GET /api/agent` reports `available: false`, the AI mode is hidden and the demo errors instead of faking a result.
+No `VITE_` prefix: a `VITE_*` value is inlined into the public bundle. Configure `GEMINI_API_KEY` or `DEEPSEEK_API_KEY` on Vercel. With neither configured `GET /api/agent` reports `available: false`, the AI mode is hidden and the demo errors instead of faking a result.
 
 `BLOB_READ_WRITE_TOKEN` (Vercel Blob store `safereceipt-trace-store`, private, connected to the project) backs `api/traces.ts`. `npx vercel env pull .env.local` in `frontend/` fetches it for `npm run dev`; never print it.
 
@@ -176,11 +178,11 @@ When `CONTRACT_CONFIG.address` is the zero address, `executeIntent.ts` returns s
 
 ### LLM Integration
 
-`frontend/api/agent.ts` is a Vercel Node function (`export default { fetch }`, self-contained because Vercel runs it as ESM) with fixed ops only: `parse` (request to intent), `plan` (committed intent + that scenario's server-side token metadata to approve args), `explain` (risk flags in plain language). Every POST needs a `personal_sign` sign-in (`signInMessage`, 30 min, must match `lib/agentApi.ts`) and is rate-limited in memory (10/min per IP, 40/h per address, 300/h total per instance). Model output is validated as untrusted input (422 on bad shape). The `rogue` metadata carries a fake "minimum allowance" rule: a real prompt injection, so that scenario can come out VERIFIED when the model resists. `npm run dev` serves the function through a Vite middleware; `vercel.json` rewrites everything except `/api/`.
+`frontend/api/agent.ts` is a Vercel Node function (`export default { fetch }`, native ESM imports within the frontend deployment root) with fixed ops only: `parse` (request to intent), `plan` (committed intent + that scenario's server-side token metadata to approve args), `explain` (risk flags in plain language). Every POST needs a `personal_sign` sign-in (shared `signInMessage` in `frontend/protocol/signedMessages.mjs`, 30 min) and is rate-limited in memory (10/min per IP, 40/h per address, 300/h total per instance). Model output is validated as untrusted input (422 on bad shape). The `rogue` metadata carries a fake "minimum allowance" rule: a real prompt injection, so that scenario can come out VERIFIED when the model resists. `npm run dev` serves the function through a Vite middleware; `vercel.json` rewrites everything except `/api/`.
 
 ### Hosted traces
 
-`frontend/api/traces.ts` stores traces for agents that use `@safereceipt/client` without a host of their own. `POST /api/traces` takes `{ chainId, receiptId, trace, signature }`; `chainId` picks the chain from `HOSTED_CHAINS` (10143 Monad testnet, 677 BOT Chain mainnet pilot). It stores the trace only if the `personal_sign` over `traceUploadMessage` (chain, receipt id, trace hash; must match `wrapper/hosted.mjs`) recovers to the receipt's filer on that chain's ActionRegistry, the receipt was filed in the last 24 h with no outcome linked, and `hashIntent(trace.declaredIntent)` and `trace.agentId` match the receipt. Never overwritten; re-sending the same trace returns 200 so a failed link can be retried. Stored at `traces/<monad|bot>/<YYYY-MM of filing>/<filer>/<id>.json` without the runtime fields; one `list()` of that chain's month enforces the durable caps (900 uploads a month on Monad, 50 on BOT Chain, 20 per wallet per day), so each upload costs two Blob advanced operations and the two caps together stay under the Hobby 2,000. The in-memory per-IP and global limits only slow bursts; the global one counts only signed uploads from a real filer. `GET /api/traces/<monad|bot>/<id>.json` (a `vercel.json` rewrite to `?chain=&file=`) reads the receipt to find the path and serves the JSON with open CORS, `nosniff`, `default-src 'none'` and an immutable cache header. `tracesServer.test.ts` covers each rule.
+`frontend/api/traces.ts` stores traces for agents that use `@safereceipt/client` without a host of their own. `POST /api/traces` takes `{ chainId, receiptId, trace, signature }`; `chainId` picks the chain from `HOSTED_CHAINS` (10143 Monad testnet, 677 BOT Chain mainnet pilot). It stores the trace only if the `personal_sign` over `traceUploadMessage` (chain, receipt id, trace hash, shared with `wrapper/hosted.mjs`) recovers to the receipt's filer on that chain's ActionRegistry, the receipt was filed in the last 24 h with no outcome linked, and `hashIntent(trace.declaredIntent)` and `trace.agentId` match the receipt. Never overwritten; re-sending the same trace returns 200 so a failed link can be retried. Stored at `traces/<monad|bot>/<YYYY-MM of filing>/<filer>/<id>.json` without the runtime fields; one `list()` of that chain's month enforces the durable caps (900 uploads a month on Monad, 50 on BOT Chain, 20 per wallet per day), so each upload costs two Blob advanced operations and the two caps together stay under the Hobby 2,000. The in-memory per-IP and global limits only slow bursts; the global one counts only signed uploads from a real filer. `GET /api/traces/<monad|bot>/<id>.json` (a `vercel.json` rewrite to `?chain=&file=`) reads the receipt to find the path and serves the JSON with open CORS, `nosniff`, `default-src 'none'` and an immutable cache header. `tracesServer.test.ts` covers each rule.
 
 ### Tailwind v4 (CSS-First)
 
@@ -220,8 +222,8 @@ PostCSS config is in `frontend/postcss.config.cjs` (CommonJS) using `@tailwindcs
 - **frontend/src/lib/verifyExecution.ts**: pure approve-tx vs intent check + RPC fetch
 - **frontend/src/hooks/useExecutionVerifier.ts**: loads digest + on-chain receipt, runs the check
 - **frontend/src/hooks/useWallet.ts**: MetaMask connection and Monad network switching
-- **frontend/src/lib/v2.ts**: V2.1 registry reads (Monad), `hashTrace` (shared with the SDK through `frontend/protocol/canonicalize.mjs`), `verifyIndependently` / pure `checkTrace`
-- **packages/client/**: `@safereceipt/client`, the wrapper modules packaged for other agents (`npm pack` copies `wrapper/` into `lib/` plus the root LICENSE; publishable, `publishConfig.access` public)
+- **frontend/src/lib/v2.ts**: V2.1 registry reads (Monad and BOT), `hashTrace` (shared with the SDK through `frontend/protocol/canonicalize.mjs`), `verifyIndependently` / pure `checkTrace`
+- **packages/client/**: `@safereceipt/client`, the wrapper modules packaged for other agents (`npm pack` assembles `lib/` from the wrapper and shared protocol sources and includes the root LICENSE)
 - **wrapper/verify.mjs** / **verify-cli.mjs**: `checkReceipt` (pure) and `verifyReceipt`, shipped as `npx --package=@safereceipt/client safereceipt-verify <id> --network monad|bohr`; notes anonymous (agent 0), revoked and transferred agents. `wrapper/test-vectors.json` + `docs/HASHING.md` are the hashing spec; `verify.test.ts` checks wrapper and browser against them
 - **wrapper/hosted.mjs**: `registerAgent` (inline data: URI metadata), `hostedPublisher`, the default evidence base URL; `receiptURL`; `SAFERECEIPT_SITE_URL` points it at a preview or dev server
 - **frontend/api/traces.ts**: hosted trace store (see Hosted traces)
@@ -240,7 +242,7 @@ PostCSS config is in `frontend/postcss.config.cjs` (CommonJS) using `@tailwindcs
 
 - Unit tests: `frontend/src/lib/__tests__/` (canonicalize, storage, liabilityNotice, riskEngine, knownContracts, intentParser, verifyExecution, exportEvidence, v2, agentServer for `api/agent.ts`, tracesServer for `api/traces.ts`, which runs in the node environment)
 - Hook tests: `frontend/src/hooks/__tests__/` (useVerify, useWallet shared state)
-- Contract tests: `test/*.test.ts`, 50 tests (run via `npm run test` at root, Node 18)
+- Contract and SDK ABI tests: `test/*.test.ts` (run via `npm run test` at root, Node 18)
 - Test environment: vitest + happy-dom, globals enabled (no imports needed for `describe`/`it`/`expect`)
 - Critical invariant: same canonical input must always produce the same hash
 - TypeScript strict mode enforced: `noUnusedLocals`, `noUnusedParameters`, and `noUncheckedSideEffectImports` will fail the build

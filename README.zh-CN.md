@@ -82,10 +82,10 @@ cd frontend && npm install        # 前端依赖
 cd frontend && npm run dev        # 本地开发，localhost:5173
 cd frontend && npm test -- --run  # 前端单元测试
 npm run compile                   # 编译 V1 + V2 合约（Node 18）
-npm run test                      # 合约测试，50 个（Node 18）
+npm run test                      # 合约和 SDK ABI 测试（Node 18）
 ```
 
-本地开发时在 `frontend/.env` 里配置 `DEEPSEEK_API_KEY`。它故意不带 `VITE_` 前缀：只有服务端的 `frontend/api/agent.ts` 会读它，不会进入浏览器里的代码。线上它是 Vercel 的环境变量。调用模型需要先用钱包签一次名登录（不花 gas），并且有频率限制。
+本地开发时在 `frontend/.env` 配置 `GEMINI_API_KEY` 或 `DEEPSEEK_API_KEY`。两者同时配置时先调用 Gemini，失败后尝试 DeepSeek。线上由 Vercel 服务端读取这些环境变量，变量名不要加 `VITE_` 前缀。调用模型需要先用钱包签一次名登录（不花 gas），并且有频率限制。
 
 ## 贡献者
 

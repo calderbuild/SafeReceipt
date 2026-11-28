@@ -66,8 +66,9 @@ wrote, or decided), the mechanism is commit-reveal:
 
 ## The homepage agent
 
-The homepage demo agent is a real model call (DeepSeek `deepseek-flash`),
-made from a server function (`frontend/api/agent.ts`) that holds the key. The
+The homepage demo calls the configured model from a server function
+(`frontend/api/agent.ts`). It uses Gemini first when configured and supports
+DeepSeek as a fallback or the sole provider. The
 model parses your request, the receipt commits that intent, and then the model
 reads the token's metadata and decides what to send. In the poisoned-metadata
 scenario that metadata claims approvals under 10,000 revert. That is a real
