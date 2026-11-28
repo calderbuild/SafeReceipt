@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { getDigest } from '../lib/storage';
 import { computeProofHash } from '../lib/canonicalize';
 import { createReceiptRegistryContract, getReadOnlyProvider } from '../lib/contract';
@@ -6,6 +6,7 @@ import type { CanonicalDigest } from '../lib/canonicalize';
 import { messageOf } from '../lib/errors';
 
 export interface VerificationResult {
+  receiptId: string;
   isValid: boolean;
   onChainProofHash: string;
   localProofHash: string;
@@ -20,99 +21,46 @@ export interface UseVerifyReturn {
   error: string | null;
 }
 
-/**
- * Hook for verifying proof integrity
- *
- * Compares on-chain proofHash with locally computed hash from stored digest
- */
+async function readProof(receiptId: string): Promise<VerificationResult> {
+  const missing = { receiptId, isValid: false, onChainProofHash: '', localProofHash: '', digest: null };
+  try {
+    const digest = getDigest(receiptId);
+    if (!digest) {
+      return { ...missing, error: 'Digest not found in local storage. Cannot verify proof without original data.' };
+    }
+
+    const localProofHash = computeProofHash(digest);
+    const contract = createReceiptRegistryContract(getReadOnlyProvider());
+    if (!contract.isDeployed()) {
+      return { ...missing, digest, localProofHash, error: 'Contract not deployed. Please deploy the contract first.' };
+    }
+
+    const { proofHash: onChainProofHash } = await contract.getReceipt(receiptId);
+    const isValid = onChainProofHash.toLowerCase() === localProofHash.toLowerCase();
+    return {
+      receiptId, isValid, digest, localProofHash, onChainProofHash,
+      error: isValid ? undefined : 'Proof hash mismatch. The stored digest does not match the on-chain proof.',
+    };
+  } catch (error) {
+    return { ...missing, error: messageOf(error) || 'Unknown error occurred during verification' };
+  }
+}
+
 export function useVerify(): UseVerifyReturn {
   const [isVerifying, setIsVerifying] = useState(false);
   const [lastResult, setLastResult] = useState<VerificationResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
 
-  const verifyProof = useCallback(async (receiptId: string): Promise<VerificationResult> => {
+  const verifyProof = useCallback(async (receiptId: string) => {
+    const request = ++latest.current;
     setIsVerifying(true);
-    setError(null);
-
-    try {
-      // Step 1: Get digest from localStorage
-      const digest = getDigest(receiptId);
-
-      if (!digest) {
-        const result: VerificationResult = {
-          isValid: false,
-          onChainProofHash: '',
-          localProofHash: '',
-          digest: null,
-          error: 'Digest not found in local storage. Cannot verify proof without original data.',
-        };
-        setLastResult(result);
-        setError(result.error ?? null);
-        return result;
-      }
-
-      // Step 2: Compute local proof hash
-      const localProofHash = computeProofHash(digest);
-
-      // Step 3: Get on-chain receipt
-      const provider = getReadOnlyProvider();
-      const contract = createReceiptRegistryContract(provider);
-
-      if (!contract.isDeployed()) {
-        const result: VerificationResult = {
-          isValid: false,
-          onChainProofHash: '',
-          localProofHash,
-          digest,
-          error: 'Contract not deployed. Please deploy the contract first.',
-        };
-        setLastResult(result);
-        setError(result.error ?? null);
-        return result;
-      }
-
-      const receipt = await contract.getReceipt(receiptId);
-      const onChainProofHash = receipt.proofHash;
-
-      // Step 4: Compare hashes
-      const isValid = onChainProofHash.toLowerCase() === localProofHash.toLowerCase();
-
-      const result: VerificationResult = {
-        isValid,
-        onChainProofHash,
-        localProofHash,
-        digest,
-        error: isValid ? undefined : 'Proof hash mismatch. The stored digest does not match the on-chain proof.',
-      };
-
+    const result = await readProof(receiptId);
+    if (request === latest.current) {
       setLastResult(result);
-      if (!isValid) {
-        setError(result.error!);
-      }
-
-      return result;
-    } catch (err) {
-      const errorMessage = messageOf(err) || 'Unknown error occurred during verification';
-      const result: VerificationResult = {
-        isValid: false,
-        onChainProofHash: '',
-        localProofHash: '',
-        digest: null,
-        error: errorMessage,
-      };
-
-      setLastResult(result);
-      setError(errorMessage);
-      return result;
-    } finally {
       setIsVerifying(false);
     }
+    return result;
   }, []);
 
-  return {
-    verifyProof,
-    isVerifying,
-    lastResult,
-    error,
-  };
+  return { verifyProof, isVerifying, lastResult, error: isVerifying ? null : lastResult?.error ?? null };
 }

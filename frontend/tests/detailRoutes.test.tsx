@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { computeIntentHash, createCanonicalDigest } from '../src/lib/canonicalize';
+import { computeIntentHash, computeProofHash, createCanonicalDigest } from '../src/lib/canonicalize';
 import { getDigest, saveDigest } from '../src/lib/storage';
 
 const calls = vi.hoisted(() => ({
@@ -104,4 +104,26 @@ describe('detail state belongs to the resource in the URL', () => {
     expect(screen.queryByText('late Monad failure')).toBeNull();
     expect(screen.getByText('new chain failed')).toBeDefined();
   });
+});
+
+it('shows a proof only for the selected receipt and the current modal session', async () => {
+  calls.getReceipt.mockResolvedValue({ proofHash: computeProofHash(digest) });
+  open('/');
+  const launcher = await screen.findByRole('button', { name: 'Already have a receipt? Verify it' });
+  fireEvent.click(launcher);
+  const input = screen.getByLabelText('Receipt ID');
+  fireEvent.change(input, { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+  await screen.findByText('Proof Valid');
+  fireEvent.change(input, { target: { value: '2' } });
+  expect(screen.queryByText('Proof Valid')).toBeNull();
+  fireEvent.change(input, { target: { value: 'missing' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+  const missing = screen.getByText(/local data not found/i);
+  fireEvent.change(input, { target: { value: '1' } });
+  expect(missing.isConnected).toBe(false);
+  fireEvent.click(screen.getByText('Close', { selector: 'button' }));
+  fireEvent.click(launcher);
+  fireEvent.change(screen.getByLabelText('Receipt ID'), { target: { value: '1' } });
+  expect(screen.queryByText('Proof Valid')).toBeNull();
 });

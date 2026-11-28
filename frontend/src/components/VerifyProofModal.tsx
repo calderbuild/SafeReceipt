@@ -7,26 +7,30 @@ import { riskLevel } from '../lib/riskEngine';
 import { localeOf, useLang, useT } from '../lib/i18n';
 
 interface VerifyProofModalProps {
-  isOpen: boolean;
   onClose: () => void;
 }
 
 export const VerifyProofModal: React.FC<VerifyProofModalProps> = ({
-  isOpen,
   onClose,
 }) => {
-  const { verifyProof, isVerifying, lastResult, error } = useVerify();
+  const { verifyProof, isVerifying, lastResult: checked, error } = useVerify();
   const { address, isConnected } = useWallet();
   const t = useT();
   const lang = useLang();
 
   const [receiptId, setReceiptId] = useState('');
+  const lastResult = checked?.receiptId === receiptId.trim() ? checked : null;
   const [inputError, setInputError] = useState<string | null>(null);
 
   const userReceipts = useMemo(
-    () => (isOpen && isConnected && address ? getUserReceipts(address) : []),
-    [isOpen, isConnected, address]
+    () => (isConnected && address ? getUserReceipts(address) : []),
+    [isConnected, address]
   );
+
+  const selectReceipt = (id: string) => {
+    setReceiptId(id);
+    setInputError(null);
+  };
 
   const handleVerify = async () => {
     setInputError(null);
@@ -47,20 +51,12 @@ export const VerifyProofModal: React.FC<VerifyProofModalProps> = ({
     await verifyProof(receiptId.trim());
   };
 
-  const handleClose = () => {
-    setReceiptId('');
-    setInputError(null);
-    onClose();
-  };
-
   const formatTimestamp = (timestamp: number) => {
     return new Date(timestamp * 1000).toLocaleString(localeOf(lang));
   };
 
-  if (!isOpen) return null;
-
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title={t('verify.title')}>
+    <Modal isOpen onClose={onClose} title={t('verify.title')}>
       <div className="space-y-6">
         {/* Receipt ID Input */}
         <div>
@@ -73,7 +69,7 @@ export const VerifyProofModal: React.FC<VerifyProofModalProps> = ({
               autoComplete="off"
               spellCheck={false}
               value={receiptId}
-              onChange={(e) => setReceiptId(e.target.value)}
+              onChange={(e) => selectReceipt(e.target.value)}
               placeholder={t('verify.placeholder')}
               className="input-field font-mono text-sm flex-1"
               disabled={isVerifying}
@@ -106,7 +102,7 @@ export const VerifyProofModal: React.FC<VerifyProofModalProps> = ({
               {userReceipts.slice(0, 10).map((id) => (
                 <button
                   key={id}
-                  onClick={() => setReceiptId(id)}
+                  onClick={() => selectReceipt(id)}
                   className={`px-3 py-1.5 text-xs font-mono rounded-lg transition-colors cursor-pointer ${
                     receiptId === id
                       ? 'bg-primary-600 text-white'
@@ -258,7 +254,7 @@ export const VerifyProofModal: React.FC<VerifyProofModalProps> = ({
 
         {/* Close Button */}
         <button
-          onClick={handleClose}
+          onClick={onClose}
           className="btn-secondary w-full"
         >
           {t('verify.close')}

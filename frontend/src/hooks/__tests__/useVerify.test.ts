@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useVerify } from '../useVerify';
 import * as storage from '../../lib/storage';
 import * as canonicalize from '../../lib/canonicalize';
@@ -24,258 +24,65 @@ describe('useVerify', () => {
   };
 
   const mockProofHash = '0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890';
-  const testReceiptId = '1';
+  const chain = { isDeployed: vi.fn(), getReceipt: vi.fn() };
 
   beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should verify proof successfully when hashes match', async () => {
-    // Setup mocks
+    vi.resetAllMocks();
     vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
     vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash);
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(true),
-      getReceipt: vi.fn().mockResolvedValue({
-        receiptId: testReceiptId,
-        actor: '0xactor',
-        actionType: 1,
-        riskScore: 65,
-        timestamp: 1704067200,
-        intentHash: '0xintent',
-        proofHash: mockProofHash,
-      }),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Call verifyProof
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // Wait for verification to complete
-    await waitFor(() => expect(result.current.isVerifying).toBe(false));
-
-    const verificationResult = await verificationPromise;
-
-    // Assertions
-    expect(verificationResult.isValid).toBe(true);
-    expect(verificationResult.onChainProofHash).toBe(mockProofHash);
-    expect(verificationResult.localProofHash).toBe(mockProofHash);
-    expect(verificationResult.digest).toEqual(mockDigest);
-    expect(verificationResult.error).toBeUndefined();
-    expect(result.current.error).toBeNull();
+    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(
+      chain as unknown as contract.ReceiptRegistryContract,
+    );
+    chain.isDeployed.mockReturnValue(true);
   });
 
-  it('should fail verification when hashes do not match', async () => {
-    const differentHash = '0x1111111111111111111111111111111111111111111111111111111111111111';
-
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
-    vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash);
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(true),
-      getReceipt: vi.fn().mockResolvedValue({
-        receiptId: testReceiptId,
-        actor: '0xactor',
-        actionType: 1,
-        riskScore: 65,
-        timestamp: 1704067200,
-        intentHash: '0xintent',
-        proofHash: differentHash, // Different hash
-      }),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Call verifyProof
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // Wait for verification to complete and error to be set
-    await waitFor(() => {
-      expect(result.current.isVerifying).toBe(false);
-      expect(result.current.error).toBeTruthy();
-    });
-
-    const verificationResult = await verificationPromise;
-
-    // Assertions
-    expect(verificationResult.isValid).toBe(false);
-    expect(verificationResult.onChainProofHash).toBe(differentHash);
-    expect(verificationResult.localProofHash).toBe(mockProofHash);
-    expect(verificationResult.error).toContain('mismatch');
-    expect(result.current.error).toContain('mismatch');
-  });
-
-  it('should fail when digest not found in localStorage', async () => {
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(null);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Call verifyProof
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // isVerifying starts false, so waiting on it alone passes before state flushes
-    await waitFor(() => {
-      expect(result.current.isVerifying).toBe(false);
-      expect(result.current.error).toBeTruthy();
-    });
-
-    const verificationResult = await verificationPromise;
-
-    // Assertions
-    expect(verificationResult.isValid).toBe(false);
-    expect(verificationResult.digest).toBeNull();
-    expect(verificationResult.error).toContain('not found in local storage');
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.error).toContain('not found in local storage');
-  });
-
-  it('should fail when contract not deployed', async () => {
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
-    vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash);
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(false),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Call verifyProof
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // isVerifying starts false, so waiting on it alone passes before state flushes
-    await waitFor(() => {
-      expect(result.current.isVerifying).toBe(false);
-      expect(result.current.error).toBeTruthy();
-    });
-
-    const verificationResult = await verificationPromise;
-
-    // Assertions
-    expect(verificationResult.isValid).toBe(false);
-    expect(verificationResult.error).toContain('not deployed');
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.error).toContain('not deployed');
-  });
-
-  it('should handle contract errors gracefully', async () => {
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
-    vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash);
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(true),
-      getReceipt: vi.fn().mockRejectedValue(new Error('Network error')),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
+  it.each([
+    [mockProofHash, true],
+    [mockProofHash.toUpperCase(), true],
+    ['0x' + '1'.repeat(64), false],
+  ] as const)('compares the on-chain hash %s with the stored digest', async (proofHash, isValid) => {
+    chain.getReceipt.mockResolvedValue({ proofHash });
+    const { result } = renderHook(useVerify);
     await act(async () => {
-      const verificationResult = await result.current.verifyProof(testReceiptId);
-      expect(verificationResult.isValid).toBe(false);
-      expect(verificationResult.error).toContain('Network error');
+      const proof = await result.current.verifyProof('1');
+      expect(proof).toMatchObject({ receiptId: '1', digest: mockDigest, isValid, localProofHash: mockProofHash, onChainProofHash: proofHash });
     });
-    expect(result.current.error).toContain('Network error');
+    expect(result.current.error).toEqual(isValid ? null : expect.stringContaining('mismatch'));
   });
 
-  it('should handle case-insensitive hash comparison', async () => {
-    const upperCaseHash = mockProofHash.toUpperCase();
-
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
-    vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash.toLowerCase());
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(true),
-      getReceipt: vi.fn().mockResolvedValue({
-        receiptId: testReceiptId,
-        actor: '0xactor',
-        actionType: 1,
-        riskScore: 65,
-        timestamp: 1704067200,
-        intentHash: '0xintent',
-        proofHash: upperCaseHash, // Upper case
-      }),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Call verifyProof
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // Wait for verification to complete
-    await waitFor(() => expect(result.current.isVerifying).toBe(false));
-
-    const verificationResult = await verificationPromise;
-
-    // Assertions - should match despite case difference
-    expect(verificationResult.isValid).toBe(true);
-  });
-
-  it('should update isVerifying state correctly', async () => {
-    // Setup mocks
-    vi.mocked(storage.getDigest).mockReturnValue(mockDigest);
-    vi.mocked(canonicalize.computeProofHash).mockReturnValue(mockProofHash);
-
-    const mockContract = {
-      isDeployed: vi.fn().mockReturnValue(true),
-      getReceipt: vi.fn().mockResolvedValue({
-        receiptId: testReceiptId,
-        actor: '0xactor',
-        actionType: 1,
-        riskScore: 65,
-        timestamp: 1704067200,
-        intentHash: '0xintent',
-        proofHash: mockProofHash,
-      }),
-    };
-
-    vi.mocked(contract.createReceiptRegistryContract).mockReturnValue(mockContract as unknown as ReturnType<typeof contract.createReceiptRegistryContract>);
-    vi.mocked(contract.getReadOnlyProvider).mockReturnValue({} as unknown as ReturnType<typeof contract.getReadOnlyProvider>);
-
-    // Render hook
-    const { result } = renderHook(() => useVerify());
-
-    // Initially not verifying
+  it.each([
+    ['missing digest', /not found in local storage/, () => vi.mocked(storage.getDigest).mockReturnValue(null)],
+    ['undeployed registry', /not deployed/, () => chain.isDeployed.mockReturnValue(false)],
+    ['RPC failure', /Network error/, () => chain.getReceipt.mockRejectedValue(new Error('Network error'))],
+  ] as const)('preserves the evidence available on %s', async (failure, expectedError, fail) => {
+    fail();
+    const { result } = renderHook(useVerify);
+    await act(async () => { await result.current.verifyProof('1'); });
+    expect(result.current.lastResult).toMatchObject({
+      isValid: false, onChainProofHash: '',
+      digest: failure === 'undeployed registry' ? mockDigest : null,
+      localProofHash: failure === 'undeployed registry' ? mockProofHash : '',
+    });
+    expect(result.current.error).toMatch(expectedError);
     expect(result.current.isVerifying).toBe(false);
+  });
 
-    // Start verification
-    const verificationPromise = result.current.verifyProof(testReceiptId);
-
-    // Should be verifying now (might be too fast to catch, but worth checking)
-    // expect(result.current.isVerifying).toBe(true);
-
-    // Wait for completion
-    await waitFor(() => expect(result.current.isVerifying).toBe(false));
-
-    await verificationPromise;
-
-    // Should not be verifying after completion
+  it('keeps the latest request visible when an earlier response arrives last', async () => {
+    let finish!: (receipt: { proofHash: string }) => void;
+    chain.getReceipt.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    chain.getReceipt.mockResolvedValueOnce({ proofHash: mockProofHash });
+    const { result } = renderHook(useVerify);
+    expect(result.current.isVerifying).toBe(false);
+    let earlier!: ReturnType<typeof result.current.verifyProof>;
+    act(() => { earlier = result.current.verifyProof('1'); });
+    expect(result.current.isVerifying).toBe(true);
+    await act(async () => { await result.current.verifyProof('2'); });
+    await act(async () => {
+      finish({ proofHash: 'different' });
+      expect((await earlier).isValid).toBe(false);
+    });
+    expect(result.current.lastResult).toMatchObject({ receiptId: '2', isValid: true });
+    expect(result.current.error).toBeNull();
     expect(result.current.isVerifying).toBe(false);
   });
 });

@@ -93,10 +93,7 @@ function App() {
         onClose={closeCreate}
         onSuccess={handleCreateSuccess}
       />
-      <VerifyProofModal
-        isOpen={isVerifyModalOpen}
-        onClose={() => setIsVerifyModalOpen(false)}
-      />
+      {isVerifyModalOpen && <VerifyProofModal onClose={() => setIsVerifyModalOpen(false)} />}
 
       {/* Floating Navbar */}
       <nav className="navbar-float" aria-label={t('nav.main')}>
