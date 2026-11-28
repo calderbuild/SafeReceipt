@@ -31,12 +31,12 @@ flowchart TD
 | 修改的概念 | 权威位置与主要调用方 |
 | --- | --- |
 | V1 收据状态、所有者和一次性关联 | `contracts/ReceiptRegistry.sol` 规定写权限和状态过渡。浏览器的 `lib/contract.ts` 负责 ABI 调用与回执解码，`useExecutionVerifier` 与演示流程使用 `verifyExecution.ts` 核对实际交易。 |
-| V1 交易意图与风险 | `intentParser.ts` 定义 APPROVE 与 BATCH_PAY 的输入，`riskEngine.ts` 评估六条事前规则，`liabilityNotice.ts` 生成进入摘要的责任文本。手工建单与演示消费同一组业务契约。 |
-| V1 证据与建单 | `canonicalize.ts` 固定摘要的八字段顺序及排序，`storage.ts` 保存原始摘要。证明核验比较本地摘要和链上承诺，执行核验则读取链上交易及回执。 |
+| V1 交易意图与风险 | `intentParser.ts` 定义 APPROVE 与 BATCH_PAY 的输入，`riskEngine.ts` 按 `frontend/protocol/v1RiskRules.json` 评估六条事前规则，`liabilityNotice.ts` 生成进入摘要的责任文本。手工建单与演示消费同一组业务契约。 |
+| V1 证据与建单 | 手工建单与演示调用 `fileReceipt.ts` 提交承诺并保存本地证据。`canonicalize.ts` 固定摘要的八字段顺序及排序，`storage.ts` 保存原始摘要。证明核验比较本地摘要和链上承诺，执行核验则读取链上交易及回执。 |
 | V2 身份、承诺、结果 | `AgentIdentityRegistry.sol` 持有身份、所有者与撤销标记。`ActionRegistry.sol` 通过 `IAgentIdentity` 检查登记身份，并持有收据。SDK 的 `beginAction / emit / endAction` 组织提交、记录、发布和关联。 |
-| V2 哈希与策略 | `frontend/protocol/` 持有 SDK 和浏览器共用的纯计算。`docs/HASHING.md` 与 `wrapper/test-vectors.json` 定义跨语言验算依据。`tracePolicy.ts` 适配浏览器的历史缺省值及展示字段。托管端既有签名与特殊 JSON 键语义由 `tracesServer.test.ts` 单独约束。 |
+| V2 哈希与策略 | `frontend/protocol/` 持有 SDK 和浏览器共用的纯计算。`docs/HASHING.md` 与 `wrapper/test-vectors.json` 定义跨语言验算依据。`tracePolicy.ts` 适配浏览器的历史缺省值及展示字段。托管端保留历史 JSON 编码。tracesServer.test.ts 用真实 trace 夹具与 SDK 对照，并通过签名请求验证上传契约。 |
 | 身份与证据呈现 | `lib/v2.ts` 提供 Fleet 列表、详情和独立验证，`FleetSlips.tsx` 展示链上声明和重新计算的结果。`wrapper/verify.mjs` 为 CLI 提供检查结果与退出码，检查包含 trace 的链 ID。两者给出的证据和理由见 `docs/ACCOUNTABILITY.md`。 |
-| 站点与模型 API | `App.tsx` 拥有路由和全局弹窗。`lib/agentApi.ts` 经 HTTP 请求 `api/agent.ts`，浏览器仅持有短期签名。服务端验证签名、限流、校验模型响应。模型供应方顺序与低层请求由 `frontend/server/` 供函数和仓库实验脚本使用。 |
+| 站点与模型 API | `App.tsx` 拥有路由和全局弹窗。`lib/agentApi.ts` 经 HTTP 请求 `api/agent.ts`，浏览器仅持有短期签名。服务端验证签名、限流、校验模型响应。钱包签名由用户发起。模型供应方顺序与低层请求由 `frontend/server/` 供函数和仓库实验脚本使用。 |
 | 托管 trace | `wrapper/hosted.mjs` 提供注册、发布和链接。`api/traces.ts` 的 `handle` 校验签名与链上收据，通过 `TraceDeps` 读取注册表及 Blob，返回可供 Fleet 和 CLI 获取的 JSON。 |
 | 设计、文案与错误 | `index.css` 持有 Tailwind v4 主题和收据样式，`ReceiptSlip.tsx` 与 `Modal.tsx` 是共享元素。`lib/messages.ts` 的英文键约束中文词表。`walletErrors.ts` 识别钱包错误，`errors.ts` 提取通用错误信息。核验 RPC 故障、策略不符和哈希不符分别保留。 |
 
@@ -50,7 +50,7 @@ flowchart TD
 | 语言和钱包 | `i18n.ts` 管理设备语言偏好，`useWallet.ts` 订阅钱包账户和链变化。两者使用 `useSyncExternalStore` 向 React 传播更新。弹窗、表单、请求状态和演示进度归页面或组件。 |
 | 短期签名与限流 | `agentApi.ts` 的签名缓存在内存中。`api/agent.ts` 与 `api/traces.ts` 各自持有实例内的请求窗口。托管上传的月额度与账户日额度根据存储清单计算。 |
 | V2 待发布的 trace | SDK 客户端实例收集事件。发布成功后，托管服务按链、开单月份、filer、收据 ID 保存。相同内容可重试，已存在的不同内容返回冲突。公开 GET 以不可变缓存返回。使用自有发布端时由应用维护证据 URI。 |
-| 网络配置与机密 | `deploy-v2.ts` 写部署地址清单，`wrapper/abi.mjs` 读取。`hardhat.config.ts` 保存部署网络选项。Fleet、托管 API 各自选择支持的链。前端构建仅打包公共数据，模型与 Blob 的环境变量由服务端读取。 |
+| 网络配置与机密 | `deploy-v2.ts` 写部署地址清单，`wrapper/abi.mjs` 读取。`wrapper/registry.json` 提供网络和 ABI，部署脚本同时刷新前端签入的快照。Hardhat 保留各网络的环境覆盖。Fleet、托管 API 各自选择支持的链。前端构建仅打包公共数据，模型与 Blob 的环境变量由服务端读取。 |
 | 诊断与回读 | SDK CLI 输出检查和退出码，浏览器呈现链查询、哈希比较和策略结果，函数返回 HTTP 状态。`storage.ts` 记录本地读写失败。服务端、浏览器和 CLI 各自掌握足够解释本次失败的上下文。 |
 
 ## 工程入口与外部副作用
@@ -65,13 +65,13 @@ flowchart TD
 
 ## 如何核对依赖图
 
-在仓库根目录运行以下命令，第二条输出每条本地代码边的来源、种类与目标，可按模块过滤。检查覆盖 Git 已跟踪文件与未忽略的新 JS、TS、JSX、TSX 模块，用编译结果识别运行时边，包含字面量动态导入。
+在仓库根目录运行以下命令，第二条列出来源、边的种类和目标。检查读取 Git 已跟踪及未忽略的新 JS、TS、JSX、TSX 模块。编译后仍存在的静态导入与字面量动态导入标为 `runtime`，纯类型引用标为 `type`。示例通过包名导入 SDK 时，图指向本仓包清单声明的入口。直接导入本地 JSON，或用字面量 `new URL(路径, import.meta.url)` 定位 JSON，都会产生以文件为终点的 `data` 边。
 
 ```sh
 npm run check:architecture
 npm run --silent check:architecture -- --edges
 ```
 
-架构检查拒绝运行时循环。浏览器和协议源码只能引用前端根目录中的 `src/` 和 `protocol/` 代码，协议也不能反向依赖应用，浏览器不可加载 Node 内置模块或 Blob 服务端客户端。前端 `lib/` 不得反向引用页面、组件或 hooks。测试可同时访问服务端和客户端。编译器、打包测试和 Hardhat 测试分别覆盖静态图以外的类型声明、生成文件和 Solidity 合约。外部包内部的依赖、运行时拼接的路径及链上调用通过各自的运行时契约核对。
+架构检查拒绝运行时循环。浏览器和协议源码只能引用前端根目录中的 `src/` 和 `protocol/` 本地代码与 JSON，协议也不能反向依赖应用，浏览器不可加载 Node 内置模块或 Blob 服务端客户端。前端 `lib/` 不得反向引用页面、组件或 hooks。测试可同时访问服务端和客户端。编译器、打包测试和 Hardhat 测试分别覆盖静态图以外的类型声明、生成文件和 Solidity 合约。外部包内部的依赖、运行时拼接的路径及链上调用通过各自的运行时契约核对。
 
-具体迁移、兼容性差异与待决事项见 [治理记录](./progress.md)。
+各批验证见[治理记录](./progress.md)。跨模块的取舍和待决事项见[架构决策](./decisions.md)。

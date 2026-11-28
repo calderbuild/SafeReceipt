@@ -5,9 +5,12 @@ import { createRequire, isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const ts = createRequire(new URL('../frontend/package.json', import.meta.url))('typescript');
-const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
-  .split('\0')
-  .filter(file => /\.(?:[cm]?[jt]s|tsx|jsx)$/.test(file) && !/\.d\.[cm]?ts$/.test(file) && existsSync(file));
+const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
+  .split('\0').filter(file => file && existsSync(file));
+const files = listed.filter(file => /\.(?:[cm]?[jt]s|tsx|jsx)$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
+const json = new Set(listed.filter(file => file.endsWith('.json')));
+const sdk = JSON.parse(readFileSync('packages/client/package.json', 'utf8'));
+const sdkEntry = join('packages/client', sdk.exports['.'].import);
 const graph = new Map(files.map(file => [file, new Set()]));
 const edges = [];
 const errors = [];
@@ -16,6 +19,23 @@ const isTest = file => file.includes('/__tests__/') || /\.test\.[cm]?[jt]sx?$/.t
 
 function imports(source) {
   return new Set(ts.preProcessFile(source, true, true).importedFiles.map(ref => ref.fileName));
+}
+
+// Node 18 SDK modules read JSON with new URL('./file.json', import.meta.url).
+function jsonUrls(file, source) {
+  const refs = [];
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  function visit(node) {
+    if (ts.isNewExpression(node) && node.expression.getText(tree) === 'URL') {
+      const [path, base] = node.arguments ?? [];
+      if (path && ts.isStringLiteralLike(path) && /\.json(?:[?#]|$)/.test(path.text) && base?.getText(tree) === 'import.meta.url') {
+        refs.push(path.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return refs;
 }
 
 for (const file of files) {
@@ -31,20 +51,23 @@ for (const file of files) {
   // The test harness can exercise the HTTP and package boundaries in one process.
   const test = isTest(file);
   const browser = !test && /^frontend\/(?:src|protocol)\//.test(file);
-  for (const ref of imports(source)) {
+  const refs = new Set([...imports(source), ...jsonUrls(file, source)]);
+  for (const ref of refs) {
     if (browser && runtime.has(ref) && (isBuiltin(ref) || ref === '@vercel/blob')) {
       errors.push(`browser imports a server dependency: ${file} -> ${ref}`);
     }
-    const viteRoot = file.startsWith('frontend/') && ref.startsWith('/');
-    if (!ref.startsWith('.') && !viteRoot) continue;
-    const target = viteRoot ? join('frontend', ref) : join(dirname(file), ref);
+    const pathname = ref.split(/[?#]/, 1)[0];
+    const viteRoot = file.startsWith('frontend/') && pathname.startsWith('/');
+    if (pathname !== sdk.name && !pathname.startsWith('.') && !viteRoot) continue;
+    const target = pathname === sdk.name ? sdkEntry : join(viteRoot ? 'frontend' : dirname(file), pathname);
     // Prefer the runtime file when an ESM module also ships a declaration.
-    const resolved = graph.has(target) ? target : ts.resolveModuleName(resolve(target), resolve(file), {
+    const resolved = graph.has(target) || json.has(target) ? target : ts.resolveModuleName(resolve(target), resolve(file), {
       moduleResolution: ts.ModuleResolutionKind.Bundler, allowJs: true,
     }, ts.sys).resolvedModule?.resolvedFileName;
     const dependency = resolved && relative(process.cwd(), resolved);
-    if (!graph.has(dependency)) continue; // assets and generated package files are checked by their builds
-    const kind = runtime.has(ref) ? 'runtime' : 'type';
+    if (!graph.has(dependency) && !json.has(dependency)) continue; // CSS and generated package files are checked by their builds
+    const asset = json.has(dependency) || /[?&](?:raw|url)(?:&|$)/.test(ref);
+    const kind = asset ? 'data' : runtime.has(ref) ? 'runtime' : 'type';
     edges.push([file, kind, dependency]);
     if (kind === 'runtime') graph.get(file).add(dependency);
 
@@ -86,6 +109,7 @@ if (!graph.get('frontend/src/main.tsx')?.has('frontend/src/App.tsx')) errors.pus
 if (process.argv.includes('--edges')) {
   for (const edge of edges) console.log(edge.join('\t'));
 }
-console.log(`${files.length} JS/TS modules, ${edges.filter(e => e[1] === 'runtime').length} runtime edges, ${edges.filter(e => e[1] === 'type').length} type-only edges`);
+const counts = ['runtime', 'type', 'data'].map(kind => `${edges.filter(edge => edge[1] === kind).length} ${kind} edges`);
+console.log(`${files.length} JS/TS modules, ${counts.join(', ')}`);
 for (const error of errors) console.error(error);
 if (errors.length) process.exitCode = 1;
