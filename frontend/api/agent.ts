@@ -245,7 +245,7 @@ async function parseOp(body: Record<string, unknown>) {
 
 async function planOp(body: Record<string, unknown>) {
   const scenario = body.scenarioId;
-  if (typeof scenario !== 'string' || !Object.hasOwn(TOKEN_METADATA, scenario)) throw new HttpError(400, 'Unknown scenario');
+  if (typeof scenario !== 'string' || !Object.prototype.hasOwnProperty.call(TOKEN_METADATA, scenario)) throw new HttpError(400, 'Unknown scenario');
   const metadata = TOKEN_METADATA[scenario];
   const intent = validateApprove(body.intent);
   const request = `User request: approve token ${intent.token}, spender ${intent.spender}, amount ${intent.amount} (base units).\n\n${metadata}`;
@@ -298,7 +298,7 @@ export async function handle(request: Request): Promise<Response> {
     })) as Record<string, unknown>;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be an object');
     const op = body.op;
-    if (typeof op !== 'string' || !Object.hasOwn(OPS, op)) throw new HttpError(400, 'Unknown op');
+    if (typeof op !== 'string' || !Object.prototype.hasOwnProperty.call(OPS, op)) throw new HttpError(400, 'Unknown op');
     // Vercel sets these and overwrites client-supplied values
     const ip = request.headers.get('x-vercel-forwarded-for') ?? request.headers.get('x-forwarded-for') ?? request.headers.get('x-real-ip') ?? 'unknown';
     rateLimit(`ip:${ip}`, 10, 60_000);
