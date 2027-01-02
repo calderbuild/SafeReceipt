@@ -252,3 +252,19 @@ Contact: johnrobertdestiny@gmail.com
 ## License
 
 MIT
+
+
+<!-- COMPLIANCE:SCOPE-AND-DISCLAIMER:START -->
+## Scope, Safety Risks & Disclaimer
+
+### Intended Scope
+This project is an experimental open-source software project for learning, prototyping, and technical demonstration. It is **not** a licensed financial service, investment advisor, accounting/tax advisor, or audited financial/on-chain infrastructure.
+
+### Safety Risks & Known Limitations
+- **No Financial or Legal Advice**: Any analytics, calculations, AI-generated summaries, or trading/budgeting signals produced by this project are for informational purposes only and do **not** constitute investment, financial, legal, or tax advice.
+- **Unaudited Code & Irreversible Loss Risk**: Code, payment integrations, or smart-contract logic in this repository has **not** undergone formal third-party financial or smart-contract security audits. Do not use with real funds, mainnet private keys, or production accounting books without independent auditing and verification.
+- **AI & Data Accuracy**: External market, billing, or LLM-processed data may be delayed, incomplete, or inaccurate.
+
+### Open-Source Liability Disclaimer
+This software is provided free of charge **"AS IS"** under its open-source license without warranty of any kind. Users and downstream operators deploying this software in production or commercial settings assume full and independent responsibility for financial losses, private-key custody, third-party API compliance, and applicable financial/tax/data regulations (including licensing, KYC/AML, and consumer protection). Unlawful or unauthorized use is strictly prohibited.
+<!-- COMPLIANCE:SCOPE-AND-DISCLAIMER:END -->
