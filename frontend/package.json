@@ -34,12 +34,33 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
-    "happy-dom": "^20.3.9",
-    "postcss": "^8.5.6",
+    "happy-dom": "^20.8.9",
+    "postcss": "^8.5.18",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4",
-    "vitest": "^4.0.18"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.0"
+  },
+  "overrides": {
+    "brace-expansion": "^2.1.6",
+    "browserslist": "^4.28.7",
+    "cross-spawn": "^7.1.1",
+    "fflate": "^0.8.3",
+    "flatted": "^3.4.2",
+    "happy-dom": "$happy-dom",
+    "js-yaml": "^4.3.3",
+    "minimatch": "^9.0.7",
+    "nanoid": "^3.3.18",
+    "picomatch": "^4.0.4",
+    "postcss": "$postcss",
+    "react-router": "^7.18.5",
+    "rollup": "^4.59.0",
+    "source-map-js": "^1.2.2",
+    "undici": "^6.29.1",
+    "vite": "$vite",
+    "vitest": "$vitest",
+    "ws": "^8.23.4",
+    "zod": "^4.6.6"
   }
 }
